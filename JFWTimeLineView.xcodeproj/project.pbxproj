@@ -27,7 +27,6 @@
 		4B5C268EA47E9650032FBC65 /* DemoRegionView.m */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.objc; path = DemoRegionView.m; sourceTree = "<group>"; };
 		4E6A370D39437F8F9BAE0829 /* JFWTimelineHeaderView.h */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.h; path = JFWTimelineHeaderView.h; sourceTree = "<group>"; };
 		5D35C01B6ECBDE9E27F42824 /* JFWTimelineHeaderView.m */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.objc; path = JFWTimelineHeaderView.m; sourceTree = "<group>"; };
-		667213CF6D384C20F5529F8B /* JFWTimelineItemMetrics.h */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.h; path = JFWTimelineItemMetrics.h; sourceTree = "<group>"; };
 		6BAB5DCFEC56FFE9242B4FEF /* DemoRegionView.h */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.h; path = DemoRegionView.h; sourceTree = "<group>"; };
 		7F080E00486AD008E3E2E7EB /* JFWTimelineMarkerView.h */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.h; path = JFWTimelineMarkerView.h; sourceTree = "<group>"; };
 		8A70E3D34979DC1BC90C2E4D /* AppDelegate.m */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.objc; path = AppDelegate.m; sourceTree = "<group>"; };
@@ -102,7 +101,6 @@
 				9A075C561E40CE6AD89F15A9 /* JFWTimelineItemView.m */,
 				7F080E00486AD008E3E2E7EB /* JFWTimelineMarkerView.h */,
 				CA94CA4B21022AD6E9DA5FA7 /* JFWTimelineMarkerView.m */,
-				667213CF6D384C20F5529F8B /* JFWTimelineItemMetrics.h */,
 			);
 			path = Source;
 			sourceTree = "<group>";

@@ -23,7 +23,10 @@ NS_ASSUME_NONNULL_BEGIN
 /// Height of the title strip. 0 hides it.
 @property (nonatomic, assign) CGFloat titleHeight;
 
-/// Override to draw region content. The rect is the area below the title strip, in item coordinates, and the context is clipped to it.
+/// The area below the title strip, in view coordinates (already clipped to the rounded shape).
+@property (nonatomic, readonly) NSRect contentRect;
+
+/// Override to draw region content. The graphics context is clipped to contentRect.
 - (void)drawContentInRect:(NSRect)contentRect dirtyRect:(NSRect)dirtyRect;
 
 @end

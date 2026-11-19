@@ -5,8 +5,9 @@
 //  Base class of everything the timeline displays: regions, markers, or your own subclass.
 //  Instances are created and recycled through -[JFWTimelineView makeViewWithIdentifier:].
 //
-//  An item has a time range. The timeline lays the view out from that range alone, so
-//  a range with zero duration is simply a point in time (a marker); there is no item "type".
+//  An item has a time range. The timeline lays the view out from that range alone: the frame is
+//  the range, widened symmetrically to a small minimum width, so a range with zero duration
+//  (a marker) is a point in time with a small footprint centred on it. There is no item "type".
 //
 
 #import <Cocoa/Cocoa.h>
@@ -31,12 +32,6 @@ NS_ASSUME_NONNULL_BEGIN
 /// Called right before the view is put in the reuse queue. Reset per-item state here
 /// (call super).
 - (void)prepareForReuse;
-
-/// Override this (not -drawRect:) to draw. `rect` is the item's time range: x = 0 is the
-/// start time, x = rect.size.width the end time, y spans the lane. You may draw up to about
-/// 20 points beyond its left and right edges (a marker is centred on x = 0); anything further
-/// is clipped.
-- (void)drawItemInRect:(NSRect)rect dirtyRect:(NSRect)dirtyRect;
 
 @end
 

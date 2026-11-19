@@ -151,7 +151,7 @@ didRequestDeleteItemsAtIndexPaths:(NSArray<NSIndexPath *> *)indexPaths;
 
 - (CGFloat)xForTime:(JFWTime)time;           // in timeline-content coordinates
 - (JFWTime)timeForX:(CGFloat)x;
-- (NSRect)frameOfItemAtIndexPath:(NSIndexPath *)indexPath;   // timeline-content coordinates, the exact time range
+- (NSRect)frameOfItemAtIndexPath:(NSIndexPath *)indexPath;   // timeline-content coordinates (the time range, widened to a minimum width)
 - (nullable JFWTimelineItemView *)viewForItemAtIndexPath:(NSIndexPath *)indexPath;  // nil if not visible
 - (nullable NSIndexPath *)indexPathOfItemAtPoint:(NSPoint)point;  // point in this view's coordinates
 - (void)scrollTimeToVisible:(JFWTime)time;

@@ -5,7 +5,7 @@
 
 #import "JFWTimelineMarkerView.h"
 
-static const CGFloat kMarkerSize = 14;
+static const CGFloat kMarkerSize = 13;   // keeps the outline inside the 14 pt minimum item frame
 
 @implementation JFWTimelineMarkerView
 
@@ -21,10 +21,11 @@ static const CGFloat kMarkerSize = 14;
     self.needsDisplay = YES;
 }
 
-- (void)drawItemInRect:(NSRect)rect dirtyRect:(NSRect)dirtyRect {
+- (void)drawRect:(NSRect)dirtyRect {
+    NSRect rect = self.bounds;
     CGFloat side = MIN(kMarkerSize, rect.size.height - 4);
     if (side < 4) return;
-    NSPoint c = NSMakePoint(NSMidX(rect), NSMidY(rect));   // the marker's time
+    NSPoint c = NSMakePoint(NSMidX(rect), NSMidY(rect));   // the marker's time (the frame is centred on it)
     CGFloat r = side / 2;
 
     NSBezierPath *d = [NSBezierPath bezierPath];

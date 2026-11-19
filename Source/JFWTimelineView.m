@@ -7,7 +7,6 @@
 #import "JFWTimelineView.h"
 #import "JFWTimelineView+Internal.h"
 #import "JFWTimelineHeaderView.h"
-#import "JFWTimelineItemMetrics.h"
 
 #pragma mark - Layout cache
 
@@ -157,6 +156,7 @@ typedef NS_ENUM(NSInteger, JFWDragMode) {
 @synthesize pixelsPerSecond = _pixelsPerSecond;
 
 static const CGFloat kItemVerticalInset = 2;
+static const CGFloat kMinimumItemWidth = 14;   // narrower items (a zero-length marker) are widened to this, centred on their time
 static const CGFloat kEdgeGrabWidth = 8;
 static const JFWTime kMinimumItemDuration = 0.05;
 static const CGFloat kEditSnapPixels = 8;    // same for moving and resizing items
@@ -468,21 +468,15 @@ static const CGFloat kScrubSnapPixels = 8;   // how close (in points) the scrub 
     return lo;
 }
 
-/// Exact frame of an item: its time range (at least 2 pt wide, widened symmetrically so a
-/// zero-length range is centred on its time).
+/// Frame of an item: its time range, widened symmetrically to kMinimumItemWidth when narrower, so
+/// a zero-length range gets a small footprint centred on its time.
 - (NSRect)contentFrameForRange:(JFWTimeRange)range track:(NSInteger)track {
     if (track < 0 || track >= (NSInteger)_tracks.count) return NSZeroRect;
     JFWTrackCache *c = _tracks[track];
     CGFloat x0 = round(range.start * _pixelsPerSecond);
     CGFloat x1 = round(JFWTimeRangeEnd(range) * _pixelsPerSecond);
-    if (x1 - x0 < 2) { CGFloat mid = (x0 + x1) / 2; x0 = mid - 1; x1 = mid + 1; }
+    if (x1 - x0 < kMinimumItemWidth) { x0 = floor((x0 + x1) / 2 - kMinimumItemWidth / 2); x1 = x0 + kMinimumItemWidth; }
     return NSMakeRect(x0, c->y + kItemVerticalInset, x1 - x0, MAX(c->height - 2 * kItemVerticalInset, 1));
-}
-
-/// The frame actually given to an item view: the exact frame plus padding on both sides
-/// (see JFWTimelineItemMetrics.h).
-- (NSRect)viewFrameForExactFrame:(NSRect)f {
-    return NSInsetRect(f, -kJFWItemPadding, 0);
 }
 
 - (BOOL)cachedRange:(JFWTimeRange *)outRange forPath:(NSIndexPath *)path {
@@ -663,8 +657,8 @@ static const CGFloat kScrubSnapPixels = 8;   // how close (in points) the scrub 
     NSRect vis = _scrollView.contentView.bounds;
     NSInteger firstTrack = [self trackIndexAtY:vis.origin.y];
     NSInteger lastTrack = [self trackIndexAtY:NSMaxY(vis)];
-    // Widen the window by the item padding: an item just outside it can still draw into it.
-    const JFWTime margin = kJFWItemPadding / _pixelsPerSecond;
+    // Widen the window by half the minimum item width: a narrow item just outside it still reaches in.
+    const JFWTime margin = kMinimumItemWidth / 2 / _pixelsPerSecond;
     JFWTime t0 = vis.origin.x / _pixelsPerSecond - margin;
     JFWTime t1 = NSMaxX(vis) / _pixelsPerSecond + margin;
 
@@ -716,7 +710,7 @@ static const CGFloat kScrubSnapPixels = 8;   // how close (in points) the scrub 
     // Position all of them (cheap: frame only; redraw happens only if the size changed).
     __block BOOL framesChanged = NO;
     [_visibleViews enumerateKeysAndObjectsUsingBlock:^(NSIndexPath *p, JFWTimelineItemView *v, BOOL *stop) {
-        NSRect f = [self viewFrameForExactFrame:[self contentFrameForPath:p]];
+        NSRect f = [self contentFrameForPath:p];
         if (!NSEqualRects(v.frame, f)) { v.frame = f; framesChanged = YES; }
     }];
     if (framesChanged || gone.count) [_content.window invalidateCursorRectsForView:_content];   // rects follow the item frames
@@ -914,20 +908,9 @@ static const CGFloat kScrubSnapPixels = 8;   // how close (in points) the scrub 
 - (JFWTimelineItemView *)itemViewAtContentPoint:(NSPoint)p {
     for (NSView *v in [_content.subviews reverseObjectEnumerator]) {
         if (v.hidden || ![v isKindOfClass:[JFWTimelineItemView class]]) continue;
-        if (NSPointInRect(p, [self hitRectForView:(JFWTimelineItemView *)v])) return (JFWTimelineItemView *)v;
+        if (NSPointInRect(p, v.frame)) return (JFWTimelineItemView *)v;
     }
     return nil;
-}
-
-/// What the user can click: the item's exact frame, widened (centred) to a minimum width so a
-/// zero-length item is still clickable. Not the padded view frame.
-- (NSRect)hitRectForView:(JFWTimelineItemView *)v {
-    NSRect f = NSInsetRect(v.frame, kJFWItemPadding, 0);
-    if (f.size.width < kJFWItemMinHitWidth) {
-        CGFloat grow = kJFWItemMinHitWidth - f.size.width;
-        f = NSInsetRect(f, -grow / 2, 0);
-    }
-    return f;
 }
 
 - (BOOL)canResize {
@@ -941,7 +924,7 @@ static const CGFloat kScrubSnapPixels = 8;   // how close (in points) the scrub 
 }
 
 - (JFWDragMode)dragModeForPoint:(NSPoint)p inView:(JFWTimelineItemView *)v {
-    NSRect f = [self hitRectForView:v];
+    NSRect f = v.frame;
     CGFloat edge = MIN(kEdgeGrabWidth, f.size.width / 3);
     if (v.isResizable && [self canResize]) {
         if (p.x - f.origin.x < edge) return JFWDragModeResizeLeft;
@@ -958,7 +941,7 @@ static const CGFloat kScrubSnapPixels = 8;   // how close (in points) the scrub 
         if (v.hidden || ![v isKindOfClass:[JFWTimelineItemView class]]) continue;
         JFWTimelineItemView *item = (JFWTimelineItemView *)v;
         if (!item.isResizable) continue;
-        NSRect hit = [self hitRectForView:item];
+        NSRect hit = item.frame;
         CGFloat edge = MIN(kEdgeGrabWidth, hit.size.width / 3);
         [_content addCursorRect:NSMakeRect(hit.origin.x, v.frame.origin.y, edge, v.frame.size.height) cursor:cursor];
         [_content addCursorRect:NSMakeRect(NSMaxX(hit) - edge, v.frame.origin.y, edge, v.frame.size.height) cursor:cursor];
@@ -1116,7 +1099,7 @@ static const CGFloat kScrubSnapPixels = 8;   // how close (in points) the scrub 
 
     for (JFWDragItem *it in _dragOrder) {
         JFWTimelineItemView *v = _visibleViews[it.path];
-        if (v) v.frame = [self viewFrameForExactFrame:[self contentFrameForRange:it.curRange track:it.curTrack]];
+        if (v) v.frame = [self contentFrameForRange:it.curRange track:it.curTrack];
     }
 }
 

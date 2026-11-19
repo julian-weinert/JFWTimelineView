@@ -37,14 +37,16 @@
     _title = @"";
 }
 
-- (NSRect)contentRectInRect:(NSRect)rect {
-    CGFloat t = MIN(_titleHeight, rect.size.height);
-    return NSMakeRect(rect.origin.x, rect.origin.y + t, rect.size.width, rect.size.height - t);
+- (NSRect)contentRect {
+    NSRect b = self.bounds;
+    CGFloat t = MIN(_titleHeight, b.size.height);
+    return NSMakeRect(b.origin.x, b.origin.y + t, b.size.width, b.size.height - t);
 }
 
 #pragma mark - Drawing
 
-- (void)drawItemInRect:(NSRect)itemRect dirtyRect:(NSRect)dirtyRect {
+- (void)drawRect:(NSRect)dirtyRect {
+    NSRect itemRect = self.bounds;
     NSRect bounds = NSInsetRect(itemRect, 0.5, 0.5);
     if (bounds.size.width < 1 || bounds.size.height < 1) return;
 
@@ -64,7 +66,7 @@
     NSRectFill(itemRect);
 
     // Content (waveform etc.)
-    NSRect content = [self contentRectInRect:itemRect];
+    NSRect content = self.contentRect;
     if (content.size.height > 0) {
         [NSGraphicsContext saveGraphicsState];
         NSRectClip(content);

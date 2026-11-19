@@ -4,7 +4,6 @@
 //
 
 #import "JFWTimelineItemView.h"
-#import "JFWTimelineItemMetrics.h"
 
 @implementation JFWTimelineItemView
 
@@ -22,21 +21,6 @@
     _selected = selected;
     self.needsDisplay = YES;
 }
-
-/// The timeline makes the frame wider than the time range (kJFWItemPadding on each side).
-/// Shift the context so subclasses draw in time-range coordinates.
-- (void)drawRect:(NSRect)dirtyRect {
-    NSRect rect = NSMakeRect(0, 0, self.bounds.size.width - 2 * kJFWItemPadding, self.bounds.size.height);
-    NSAffineTransform *t = [NSAffineTransform transform];
-    [t translateXBy:kJFWItemPadding yBy:0];
-    [NSGraphicsContext saveGraphicsState];
-    [t concat];
-    NSRect dirty = NSOffsetRect(dirtyRect, -kJFWItemPadding, 0);
-    [self drawItemInRect:rect dirtyRect:dirty];
-    [NSGraphicsContext restoreGraphicsState];
-}
-
-- (void)drawItemInRect:(NSRect)rect dirtyRect:(NSRect)dirtyRect {}
 
 - (void)prepareForReuse {
     self.indexPath = nil;
