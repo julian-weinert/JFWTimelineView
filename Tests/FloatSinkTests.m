@@ -1,0 +1,95 @@
+//
+//  FloatSinkTests.m
+//  JFWTimeLineViewTests
+//
+//  Floating tracks stick to the top and sinking tracks to the bottom; they shrink the scrollable area.
+//
+
+#import "JFWTestSupport.h"
+
+@interface FloatDataSource : NSObject <JFWTimelineViewDataSource, JFWTimelineViewDelegate>
+@property (copy) NSSet<NSNumber *> *floats, *sinks;
+@property NSInteger tracks;
+@end
+
+@implementation FloatDataSource
+- (NSInteger)numberOfTracksInTimelineView:(JFWTimelineView *)tv { return _tracks; }
+- (NSInteger)timelineView:(JFWTimelineView *)tv numberOfItemsInTrack:(NSInteger)k { return 1; }
+- (JFWTimeRange)timelineView:(JFWTimelineView *)tv timeRangeForItemAtIndexPath:(NSIndexPath *)p { return JFWTimeRangeMake(1, 3); }
+- (JFWTimelineItemView *)timelineView:(JFWTimelineView *)tv viewForItemAtIndexPath:(NSIndexPath *)p { return [tv makeViewWithIdentifier:@"r"]; }
+- (CGFloat)timelineView:(JFWTimelineView *)tv heightOfTrack:(NSInteger)t { return 50; }
+- (BOOL)timelineView:(JFWTimelineView *)tv trackFloats:(NSInteger)t { return [_floats containsObject:@(t)]; }
+- (BOOL)timelineView:(JFWTimelineView *)tv trackSinks:(NSInteger)t { return [_sinks containsObject:@(t)]; }
+@end
+
+@interface FloatSinkTests : JFWTestCase
+@end
+
+@implementation FloatSinkTests {
+    FloatDataSource *_ds;
+    NSWindow *_window;
+    JFWTimelineView *_timeline;
+}
+
+- (void)setUpTracks:(NSInteger)n floats:(NSArray *)f sinks:(NSArray *)s {
+    _ds = [FloatDataSource new];
+    _ds.tracks = n;
+    _ds.floats = [NSSet setWithArray:f];
+    _ds.sinks = [NSSet setWithArray:s];
+    _window = [[NSWindow alloc] initWithContentRect:NSMakeRect(0, 0, 800, 420) styleMask:NSWindowStyleMaskTitled backing:NSBackingStoreBuffered defer:NO];
+    _timeline = [[JFWTimelineView alloc] initWithFrame:NSMakeRect(0, 0, 800, 420)];
+    [_timeline registerClass:[JFWTimelineRegionView class] forIdentifier:@"r"];
+    _timeline.delegate = _ds;
+    _timeline.dataSource = _ds;
+    _window.contentView = _timeline;
+    [_timeline reloadData];
+}
+
+- (NSView *)superOfTrack:(NSInteger)t { return [_timeline viewForItemAtIndexPath:[NSIndexPath indexPathForItem:0 inTrack:t]].superview; }
+
+- (void)testPinnedStripsAndInsets {
+    [self setUpTracks:10 floats:@[ @3 ] sinks:@[ @0, @7 ]];   // track 3 floats; tracks 0 and 7 sink
+    NSScrollView *sv = _timeline.scrollView;
+    NSEdgeInsets in = sv.contentInsets;
+    CHECK(in.top == 50 && in.bottom == 100, "insets top 50 / bottom 100, got %.0f / %.0f", in.top, in.bottom);
+    NSView *doc = sv.documentView;
+    CHECK(doc.frame.size.height == 7 * 50, "document holds the 7 scrolling tracks, got %.0f", doc.frame.size.height);
+    NSView *top = [self superOfTrack:3], *bottom = [self superOfTrack:0];
+    CHECK(top != doc && bottom != doc && top != bottom, "pinned tracks live in their own strips");
+    CHECK([self superOfTrack:7] == bottom && [self superOfTrack:1] == doc, "strips by band");
+    CHECK(top.frame.size.height == 50 && top.frame.origin.y == -50, "top strip above the document, got %@", NSStringFromRect(top.frame));
+    CHECK(bottom.frame.size.height == 100, "bottom strip is two tracks high");
+    // Display order inside the sinking strip: data-source order (track 0 above track 7).
+    NSRect f0 = [_timeline frameOfItemAtIndexPath:[NSIndexPath indexPathForItem:0 inTrack:0]];
+    NSRect f7 = [_timeline frameOfItemAtIndexPath:[NSIndexPath indexPathForItem:0 inTrack:7]];
+    CHECK(f0.origin.y < f7.origin.y, "sinking tracks keep data-source order, got %.0f / %.0f", f0.origin.y, f7.origin.y);
+}
+
+- (void)testNoPinnedTracksLeavesInsetsAlone {
+    [self setUpTracks:10 floats:@[] sinks:@[]];
+    NSEdgeInsets in = _timeline.scrollView.contentInsets;
+    CHECK(in.top == 0 && in.bottom == 0, "no insets without pinned tracks");
+    CHECK(_timeline.scrollView.documentView.frame.size.height == 500, "all tracks scroll");
+}
+
+- (void)testFloatingWinsOverSinking {
+    [self setUpTracks:3 floats:@[ @1 ] sinks:@[ @1 ]];
+    CHECK(_timeline.scrollView.contentInsets.top == 50 && _timeline.scrollView.contentInsets.bottom == 0, "floats wins");
+}
+
+- (void)testPinnedStripsFollowHorizontalScrollOnly {
+    [self setUpTracks:10 floats:@[ @3 ] sinks:@[]];
+    _timeline.pixelsPerSecond = 400;   // content wider than the viewport
+    NSClipView *clip = _timeline.scrollView.contentView;
+    [clip scrollToPoint:NSMakePoint(100, 80)];
+    [_timeline.scrollView reflectScrolledClipView:clip];
+    NSView *top = [self superOfTrack:3];
+    NSRect r = [top convertRect:top.bounds toView:_timeline];
+    CHECK(fabs(NSMinY(r) - fabs(NSMinY([_timeline convertRect:_timeline.scrollView.frame toView:_timeline]))) < 100, "strip stays put vertically");
+    NSPoint a = [top convertPoint:NSMakePoint(0, 0) toView:nil];
+    [clip scrollToPoint:NSMakePoint(100, 200)];
+    [_timeline.scrollView reflectScrolledClipView:clip];
+    NSPoint b = [top convertPoint:NSMakePoint(0, 0) toView:nil];
+    CHECK(a.y == b.y, "vertical scroll does not move the strip (%.1f vs %.1f)", a.y, b.y);
+}
+@end
