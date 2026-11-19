@@ -33,6 +33,9 @@ NS_ASSUME_NONNULL_BEGIN
 
 @interface DemoModel : NSObject
 @property (nonatomic, strong) NSMutableArray<DemoTrack *> *tracks;
+/// The song length in seconds; the user changes it by dragging the end marker.
+@property (nonatomic) JFWTime songDuration;
+/// The end of the last item.
 @property (nonatomic, readonly) JFWTime duration;
 + (instancetype)sampleModel;
 @end

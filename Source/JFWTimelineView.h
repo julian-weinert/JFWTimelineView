@@ -35,9 +35,27 @@ NS_ASSUME_NONNULL_BEGIN
 
 @optional
 
-/// Total length of the timeline in seconds (sets the scrollable extent). If not
-/// implemented, the extent is derived from the last item plus some headroom.
+/// Total length of the timeline in seconds. It sets the scrollable extent (never less than
+/// -minimumDuration, except while the end marker is shown) and, when the client lets the user change
+/// it (see below), the position of the end marker. If not implemented, the extent is derived from the last item plus some headroom.
 - (JFWTime)durationOfTimelineView:(JFWTimelineView *)timelineView;
+
+/// If this returns YES (and -durationOfTimelineView: is implemented), an end marker appears at the
+/// end of the timeline: a line, a dimmed area beyond it, and an arrow-shaped handle in the ruler to
+/// drag, like the project end marker in Logic Pro. The scrollable extent is then only a little longer
+/// than the marker (and than the last item), and follows it as it moves: it lengthens as the marker is
+/// dragged right, and shortens, with a short animated scroll when needed, once the drag ends.
+/// -minimumDuration does not stretch it. Not implemented means NO: no marker, and the extent is
+/// exactly as without this feature. Re-read on -reloadData and -noteDurationChanged.
+- (BOOL)canChangeDurationOfTimelineView:(JFWTimelineView *)timelineView;
+
+/// The user is dragging the end marker's handle. `duration` is the time under the marker's line,
+/// at least 0, snapped like item edits (to the grid, the playhead and item edges; Option disables it,
+/// and nothing snaps while the drag scrolls the view). It is sent on every drag event. The timeline
+/// does not change the duration itself: store it (clamped or not) so that
+/// -durationOfTimelineView: returns it, and the timeline re-reads it right after this call. If you
+/// ignore it, or do not implement this method, the marker does not move.
+- (void)timelineView:(JFWTimelineView *)timelineView didChangeDuration:(JFWTime)duration;
 
 /// Editing. Items are editable only if the matching method is implemented.
 ///
@@ -162,7 +180,8 @@ didRequestDeleteItemsAtIndexPaths:(NSArray<NSIndexPath *> *)indexPaths;
 @property (nonatomic, assign) CGFloat trackHeaderWidth;     // default 160
 @property (nonatomic, assign) CGFloat minTrackHeaderWidth;  // default 80
 @property (nonatomic, assign) CGFloat maxTrackHeaderWidth;  // default 400
-/// Minimum scrollable length in seconds when content is shorter. Default 60.
+/// Minimum scrollable length in seconds when content is shorter. Default 60. Not used while the end
+/// marker is shown.
 @property (nonatomic, assign) JFWTime minimumDuration;
 
 @property (nonatomic, readonly) JFWTimeRange visibleTimeRange;
@@ -176,6 +195,11 @@ didRequestDeleteItemsAtIndexPaths:(NSArray<NSIndexPath *> *)indexPaths;
 - (nullable __kindof NSView *)makeViewWithIdentifier:(NSString *)identifier;
 
 #pragma mark Reloading
+
+/// Re-reads only the duration (-durationOfTimelineView: and -canChangeDurationOfTimelineView:) and
+/// updates the scrollable extent and the end marker. Call it after changing the duration in code;
+/// the end marker drag calls it for you.
+- (void)noteDurationChanged;
 
 /// Re-reads only the track heights (-timelineView:heightOfTrack:) and re-lays out the tracks, items and
 /// headers. Call it after changing a height in code; the header drag calls it for you. Much cheaper

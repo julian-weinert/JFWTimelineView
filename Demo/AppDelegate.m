@@ -304,7 +304,17 @@ static const CGFloat kMarkerLaneHeight = 24;
 }
 
 - (JFWTime)durationOfTimelineView:(JFWTimelineView *)tv {
-    return _model.duration + 20;
+    return _model.songDuration;
+}
+
+// Changing the song length is the client's job: the timeline reports where the user drags the end
+// handle, the model decides (here: never shorter than the last region, nor than one second).
+- (BOOL)canChangeDurationOfTimelineView:(JFWTimelineView *)tv {
+    return YES;
+}
+
+- (void)timelineView:(JFWTimelineView *)tv didChangeDuration:(JFWTime)duration {
+    _model.songDuration = MAX(duration, MAX(_model.duration, 1));
 }
 
 - (NSIndexPath *)timelineView:(JFWTimelineView *)tv setTimeRange:(JFWTimeRange)range forItemAtIndexPath:(NSIndexPath *)p {
