@@ -1689,24 +1689,36 @@ static const CGFloat kHeaderEdgeGrabWidth = 4;   // right edge of the column: dr
             // The pointer proposes a track shift for the whole group. Items that may not go where the
             // pointer is stay in their track and do not limit the others; the shift is clamped so the
             // rest stay on existing tracks.
-            NSInteger trackDelta = 0;
+            // Tracks are counted in display positions within a band: a drag never moves an item out of
+            // its band (a floating or sinking track stays pinned), and the pointer's row sets the shift.
+            NSInteger shift = 0;
             if ([self canMoveAcrossTracks]) {
-                const NSInteger last = (NSInteger)_tracks.count - 1;
-                const NSInteger raw = [self trackIndexAtY:p.y inBand:_dragContent.band] - [self trackIndexAtY:_dragStart.y inBand:_dragContent.band];
-                NSInteger lo = NSIntegerMax, hi = NSIntegerMin;
+                NSInteger raw = 0;
+                const NSInteger band = _dragContent.band;
+                NSArray<NSNumber *> *list = _bandTracks[band];
+                NSInteger a = [list indexOfObject:@([self trackIndexAtY:p.y inBand:band])];
+                NSInteger b = [list indexOfObject:@([self trackIndexAtY:_dragStart.y inBand:band])];
+                if (a != NSNotFound && b != NSNotFound) raw = a - b;
+                NSInteger lo = NSIntegerMin, hi = NSIntegerMax;   // the shifts every moving item can take
                 if (raw != 0) {
                     for (JFWDragItem *it in _dragOrder) {
-                        if (![self canMoveDragItem:it toTrack:MIN(MAX(it.origTrack + raw, 0), last)]) continue;
-                        lo = MIN(lo, it.origTrack);
-                        hi = MAX(hi, it.origTrack);
+                        NSArray<NSNumber *> *l = _bandTracks[_tracks[it.origTrack]->band];
+                        const NSInteger pos = (NSInteger)[l indexOfObject:@(it.origTrack)];
+                        const NSInteger want = MIN(MAX(pos + raw, 0), (NSInteger)l.count - 1);
+                        if (![self canMoveDragItem:it toTrack:l[want].integerValue]) continue;
+                        lo = MAX(lo, -pos);
+                        hi = MIN(hi, (NSInteger)l.count - 1 - pos);
                     }
                 }
-                if (lo <= hi) trackDelta = MIN(MAX(raw, -lo), last - hi);
+                if (lo <= hi && lo != NSIntegerMin) shift = MIN(MAX(raw, lo), hi);
             }
             for (JFWDragItem *it in _dragOrder) {
                 it.curRange = JFWTimeRangeMake(it.origRange.start + delta, it.origRange.duration);
-                const NSInteger target = it.origTrack + trackDelta;
-                it.curTrack = (trackDelta != 0 && [self canMoveDragItem:it toTrack:target]) ? target : it.origTrack;
+                it.curTrack = it.origTrack;
+                if (shift == 0) continue;
+                NSArray<NSNumber *> *l = _bandTracks[_tracks[it.origTrack]->band];
+                const NSInteger target = l[[l indexOfObject:@(it.origTrack)] + shift].integerValue;
+                if ([self canMoveDragItem:it toTrack:target]) it.curTrack = target;
             }
             break;
         }

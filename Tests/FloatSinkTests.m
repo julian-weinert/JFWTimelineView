@@ -10,6 +10,8 @@
 @interface FloatDataSource : NSObject <JFWTimelineViewDataSource, JFWTimelineViewDelegate>
 @property (copy) NSSet<NSNumber *> *floats, *sinks;
 @property NSInteger tracks;
+@property NSInteger movedTo;
+@property BOOL canMove;
 @end
 
 @implementation FloatDataSource
@@ -19,6 +21,8 @@
 - (JFWTimelineItemView *)timelineView:(JFWTimelineView *)tv viewForItemAtIndexPath:(NSIndexPath *)p { return [tv makeViewWithIdentifier:@"r"]; }
 - (CGFloat)timelineView:(JFWTimelineView *)tv heightOfTrack:(NSInteger)t { return 50; }
 - (JFWTimelineTrackHeaderView *)timelineView:(JFWTimelineView *)tv viewForHeaderOfTrack:(NSInteger)t { return [tv makeViewWithIdentifier:@"h"]; }
+- (NSIndexPath *)timelineView:(JFWTimelineView *)tv moveItemAtIndexPath:(NSIndexPath *)p toTrack:(NSInteger)t timeRange:(JFWTimeRange)r { _movedTo = t; return p; }
+- (BOOL)timelineView:(JFWTimelineView *)tv canMoveItemAtIndexPath:(NSIndexPath *)p toTrack:(NSInteger)t { return YES; }
 - (BOOL)timelineView:(JFWTimelineView *)tv trackFloats:(NSInteger)t { return [_floats containsObject:@(t)]; }
 - (BOOL)timelineView:(JFWTimelineView *)tv trackSinks:(NSInteger)t { return [_sinks containsObject:@(t)]; }
 @end
@@ -114,5 +118,19 @@
     NSRect t1 = [[_timeline viewForItemAtIndexPath:[NSIndexPath indexPathForItem:0 inTrack:1]] convertRect:NSMakeRect(0, 0, 1, 50) toView:_timeline];
     NSRect h1InTimeline = [column convertRect:h1 toView:_timeline];
     CHECK(fabs(h1InTimeline.origin.y - (t1.origin.y - 2)) < 0.5, "headers align with their tracks: %.1f vs %.1f", h1InTimeline.origin.y, t1.origin.y);
+}
+
+- (void)testDraggingStaysInsideItsBand {
+    [self setUpTracks:6 floats:@[] sinks:@[ @3, @4, @5 ]];
+    _ds.movedTo = -1;
+    NSIndexPath *p = [NSIndexPath indexPathForItem:0 inTrack:3];
+    NSView *strip = [self superOfTrack:3];
+    NSRect f = [_timeline frameOfItemAtIndexPath:p];
+    NSPoint from = NSMakePoint(NSMidX(f), NSMidY(f));
+    JFWDrag(strip, _window, from, NSMakePoint(from.x, from.y + 50), 0);   // one row down
+    CHECK(_ds.movedTo == 4, "moved to the next sinking track, got %ld", (long)_ds.movedTo);
+    _ds.movedTo = -1;
+    JFWDrag(strip, _window, from, NSMakePoint(from.x, from.y - 300), 0);   // far up: into the scrolling area
+    CHECK(_ds.movedTo == -1 || _ds.movedTo == 3, "a pinned track never leaves its strip, got %ld", (long)_ds.movedTo);
 }
 @end
