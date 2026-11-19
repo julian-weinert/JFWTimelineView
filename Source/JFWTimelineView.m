@@ -1080,6 +1080,10 @@ static const CGFloat kScrubSnapPixels = 8;   // how close (in points) the scrub 
 
 /// Picks the cursor for the pointer position: resize inside an item's edge zone, arrow elsewhere.
 /// The arrow is only set when leaving a zone (or when AppKit asks via cursorUpdate:).
+- (void)reassertResizeCursor {
+    if (_cursorIsResize && _dragMode == JFWDragModeNone) [[NSCursor resizeLeftRightCursor] set];
+}
+
 - (void)contentUpdateCursorForEvent:(NSEvent *)event force:(BOOL)force {
     if (_dragMode != JFWDragModeNone) return;   // a drag in progress keeps its cursor
     NSPoint p = [_content convertPoint:event.locationInWindow fromView:nil];
@@ -1087,9 +1091,12 @@ static const CGFloat kScrubSnapPixels = 8;   // how close (in points) the scrub 
     JFWDragMode mode = hit ? [self dragModeForPoint:p inView:hit] : JFWDragModeNone;
     BOOL resize = (mode == JFWDragModeResizeLeft || mode == JFWDragModeResizeRight);
     if (resize) {
-        // Re-assert on every move inside the zone: setting the same cursor again is invisible, and
-        // it takes the cursor back if AppKit (e.g. an enclosing split view) set the arrow meanwhile.
+        // Set it now, and once more at the end of this run-loop pass: AppKit's own tracking code
+        // can set the arrow after our handler runs (or before it, depending on the position), and
+        // setting the same cursor twice is invisible.
         [[NSCursor resizeLeftRightCursor] set];
+        [NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(reassertResizeCursor) object:nil];
+        [self performSelector:@selector(reassertResizeCursor) withObject:nil afterDelay:0 inModes:@[NSRunLoopCommonModes]];
     } else if (force || _cursorIsResize) {
         [[NSCursor arrowCursor] set];   // only on leaving a zone (or when AppKit asks), never per move
     }
