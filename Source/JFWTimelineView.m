@@ -81,29 +81,27 @@ typedef NS_ENUM(NSInteger, JFWDragMode) {
 - (void)contentMagnify:(NSEvent *)event atPoint:(NSPoint)point;
 - (void)contentSelectAll;
 - (void)contentDeleteSelection;
-- (void)contentUpdateCursorForEvent:(NSEvent *)event force:(BOOL)force;
+- (void)contentAddCursorRects;
+- (void)contentMouseMoved:(NSEvent *)event;
 @end
 
 @implementation JFWTimelineContentView {
     NSTrackingArea *_tracking;
 }
 
-/// The content view is the single authority for the cursor over the track area: one tracking
-/// area covering all of it, no cursor rects (they are rebuilt whenever items move, which made
-/// AppKit set the arrow in between and the cursor flicker). AppKit's cursorUpdate: arrives when
-/// the pointer enters, mouseMoved: while it moves; both go through the same decision.
+/// Mouse-moved tracking re-asserts the resize cursor inside an edge zone. Cursor rects alone
+/// proved fragile inside an NSSplitView, whose own cursor handling can set the arrow again
+/// right after ours.
 - (void)updateTrackingAreas {
     [super updateTrackingAreas];
     if (_tracking) [self removeTrackingArea:_tracking];
     _tracking = [[NSTrackingArea alloc] initWithRect:NSZeroRect
-                                             options:NSTrackingMouseMoved | NSTrackingCursorUpdate |
-                                                     NSTrackingActiveInKeyWindow | NSTrackingInVisibleRect
+                                             options:NSTrackingMouseMoved | NSTrackingActiveInKeyWindow | NSTrackingInVisibleRect
                                                owner:self
                                             userInfo:nil];
     [self addTrackingArea:_tracking];
 }
-- (void)cursorUpdate:(NSEvent *)e { [self.owner contentUpdateCursorForEvent:e force:YES]; }
-- (void)mouseMoved:(NSEvent *)e   { [self.owner contentUpdateCursorForEvent:e force:NO]; }
+- (void)mouseMoved:(NSEvent *)e { [self.owner contentMouseMoved:e]; }
 
 - (BOOL)isFlipped { return YES; }
 - (BOOL)isOpaque { return YES; }
@@ -111,6 +109,13 @@ typedef NS_ENUM(NSInteger, JFWDragMode) {
 - (BOOL)acceptsFirstMouse:(NSEvent *)event { return YES; }
 
 - (void)drawRect:(NSRect)dirtyRect { [self.owner drawContentInRect:dirtyRect]; }
+
+/// Resize cursors are cursor rects (AppKit keeps them in sync with the mouse) rather than
+/// being set from mouseMoved:, which AppKit can override at any time.
+- (void)resetCursorRects {
+    [super resetCursorRects];
+    [self.owner contentAddCursorRects];
+}
 
 - (void)mouseDown:(NSEvent *)e    { [self.owner contentMouseDown:e]; }
 - (void)mouseDragged:(NSEvent *)e { [self.owner contentMouseDragged:e]; }
@@ -267,7 +272,7 @@ static const CGFloat kPlayheadGroupWidth = 17;   // odd: the 1 pt line is the ce
     BOOL _clickCollapsesSelection;
 
     BOOL _inLayout;
-    BOOL _cursorIsResize;
+    NSUInteger _lastCursorItemCount;
 
     // Zoom session (pivot chosen once when zooming begins)
     BOOL _zoomSessionActive;
@@ -844,10 +849,13 @@ static const CGFloat kScrubSnapPixels = 8;   // how close (in points) the scrub 
     }
 
     // Position all of them (cheap: frame only; redraw happens only if the size changed).
+    __block BOOL framesChanged = NO;
     [_visibleViews enumerateKeysAndObjectsUsingBlock:^(NSIndexPath *p, JFWTimelineItemView *v, BOOL *stop) {
         NSRect f = [self viewFrameForExactFrame:[self contentFrameForPath:p]];
-        if (!NSEqualRects(v.frame, f)) v.frame = f;
+        if (!NSEqualRects(v.frame, f)) { v.frame = f; framesChanged = YES; }
     }];
+    if (framesChanged || gone.count || needed.count != _lastCursorItemCount) [self invalidateItemCursors];
+    _lastCursorItemCount = needed.count;
 }
 
 /// Resizable items (regions) go below the fixed ones (markers), so markers are never hidden.
@@ -1078,17 +1086,37 @@ static const CGFloat kScrubSnapPixels = 8;   // how close (in points) the scrub 
     return [self canMoveInTime] ? JFWDragModeMove : JFWDragModeNone;
 }
 
-/// Picks the cursor for the pointer position: resize inside an item's edge zone, arrow elsewhere.
-/// Only touches the cursor when the choice changes (or when AppKit asks via cursorUpdate:).
-- (void)contentUpdateCursorForEvent:(NSEvent *)event force:(BOOL)force {
-    if (_dragMode != JFWDragModeNone) return;   // a drag in progress keeps its cursor
+/// Adds a resize cursor rect for the left and right edge zone of every visible resizable item.
+- (void)contentAddCursorRects {
+    if (![self canResize]) return;
+    NSCursor *cursor = [NSCursor resizeLeftRightCursor];
+    for (NSView *v in _content.subviews) {
+        if (v.hidden || ![v isKindOfClass:[JFWTimelineItemView class]]) continue;
+        JFWTimelineItemView *item = (JFWTimelineItemView *)v;
+        if (!item.isResizable) continue;
+        NSRect hit = [self hitRectForView:item];
+        CGFloat edge = MIN(kEdgeGrabWidth, hit.size.width / 3);
+        NSRect left = NSMakeRect(hit.origin.x, v.frame.origin.y, edge, v.frame.size.height);
+        NSRect right = NSMakeRect(NSMaxX(hit) - edge, v.frame.origin.y, edge, v.frame.size.height);
+        [_content addCursorRect:left cursor:cursor];
+        [_content addCursorRect:right cursor:cursor];
+    }
+}
+
+/// Sets the resize cursor when the pointer is in an edge zone; never sets the arrow (the cursor
+/// rects take the cursor back when the pointer leaves the zone).
+- (void)contentMouseMoved:(NSEvent *)event {
     NSPoint p = [_content convertPoint:event.locationInWindow fromView:nil];
     JFWTimelineItemView *hit = [self itemViewAtContentPoint:p];
-    JFWDragMode mode = hit ? [self dragModeForPoint:p inView:hit] : JFWDragModeNone;
-    BOOL resize = (mode == JFWDragModeResizeLeft || mode == JFWDragModeResizeRight);
-    if (!force && resize == _cursorIsResize) return;
-    _cursorIsResize = resize;
-    [(resize ? [NSCursor resizeLeftRightCursor] : [NSCursor arrowCursor]) set];
+    if (!hit) return;
+    JFWDragMode mode = [self dragModeForPoint:p inView:hit];
+    if (mode == JFWDragModeResizeLeft || mode == JFWDragModeResizeRight) {
+        [[NSCursor resizeLeftRightCursor] set];
+    }
+}
+
+- (void)invalidateItemCursors {
+    [_content.window invalidateCursorRectsForView:_content];
 }
 
 - (void)contentMouseDown:(NSEvent *)event {
