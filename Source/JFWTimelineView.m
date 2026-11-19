@@ -736,12 +736,33 @@ static const CGFloat kScrubSnapPixels = 8;   // how close (in points) the scrub 
         queue = [NSMutableArray array];
         _reuseQueues[ident] = queue;
     }
-    if (queue.count >= 48) {   // bound the pool
-        [view removeFromSuperview];
-        return;
-    }
     view.hidden = YES;
     [queue addObject:view];
+}
+
+static const NSUInteger kMinimumPoolSize = 48;
+
+/// Keeps the reuse queues from growing without bound. Called after each update pass, when the views
+/// that are needed are on screen: a queue keeps at most max(48, 2 x the views of that kind in use).
+/// So a dense timeline (hundreds of items visible) reuses normally, and a quiet one releases the
+/// surplus. Trimming after the pass, not while recycling, means a full reload (which recycles
+/// everything before asking for it again) does not throw views away only to recreate them.
+- (void)trimReuseQueues {
+    BOOL anyLarge = NO;
+    for (NSMutableArray *queue in _reuseQueues.allValues) {
+        if (queue.count > kMinimumPoolSize) { anyLarge = YES; break; }
+    }
+    if (!anyLarge) return;
+    NSCountedSet<NSString *> *inUse = [NSCountedSet set];
+    for (NSView *v in _visibleViews.allValues) if (v.identifier) [inUse addObject:v.identifier];
+    for (NSView *v in _visibleHeaders.allValues) if (v.identifier) [inUse addObject:v.identifier];
+    [_reuseQueues enumerateKeysAndObjectsUsingBlock:^(NSString *identifier, NSMutableArray<NSView *> *queue, BOOL *stop) {
+        const NSUInteger cap = MAX(kMinimumPoolSize, 2 * [inUse countForObject:identifier]);
+        while (queue.count > cap) {   // drop the longest-queued views first
+            [queue.firstObject removeFromSuperview];
+            [queue removeObjectAtIndex:0];
+        }
+    }];
 }
 
 #pragma mark Reloading
@@ -919,6 +940,7 @@ static const CGFloat kScrubSnapPixels = 8;   // how close (in points) the scrub 
         if (!NSEqualRects(v.frame, f)) { v.frame = f; framesChanged = YES; }
     }];
     if (framesChanged || gone.count) [_content.window invalidateCursorRectsForView:_content];   // rects follow the item frames
+    [self trimReuseQueues];
 }
 
 #pragma mark Track headers
@@ -967,6 +989,7 @@ static const CGFloat kHeaderEdgeGrabWidth = 4;   // right edge of the column: dr
         if (!NSEqualRects(v.frame, f)) v.frame = f;
     }];
     if (changed) [_headerDoc.window invalidateCursorRectsForView:_headerDoc];
+    [self trimReuseQueues];
 }
 
 - (BOOL)canChangeHeightOfTrack:(NSInteger)track {
