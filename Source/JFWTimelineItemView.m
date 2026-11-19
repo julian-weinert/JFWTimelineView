@@ -17,9 +17,9 @@
 - (BOOL)isOpaque { return NO; }
 - (BOOL)isFlipped { return YES; }
 
-/// The timeline handles all mouse interaction itself (like NSTableView does for cell
-/// views that don't need their own interaction), so items are transparent to hit-testing.
-- (NSView *)hitTest:(NSPoint)point { return nil; }
+/// Items handle no mouse events themselves: AppKit passes them up the responder chain to the
+/// timeline's content view, which runs selection, moving and resizing.
+- (BOOL)acceptsFirstMouse:(NSEvent *)event { return YES; }
 
 - (BOOL)isResizable { return NO; }
 
