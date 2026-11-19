@@ -13,6 +13,8 @@ NS_ASSUME_NONNULL_BEGIN
 
 @interface JFWTimelineHeaderView : NSView
 @property (nonatomic, weak, nullable) JFWTimelineView *timelineView;
+/// Moves the playhead handle. `x` is the playhead's pixel column in header coordinates.
+- (void)setPlayheadX:(CGFloat)x;
 @end
 
 NS_ASSUME_NONNULL_END

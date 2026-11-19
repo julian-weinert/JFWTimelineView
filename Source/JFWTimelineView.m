@@ -120,121 +120,13 @@ typedef NS_ENUM(NSInteger, JFWDragMode) {
 
 @end
 
-#pragma mark - Playhead overlay
-
-/// Transparent overlay (above header + tracks) holding a single layer group that is moved
-/// to follow the playhead. Moving it touches only a CALayer position.
-@interface JFWPlayheadView : NSView
-@property (nonatomic, assign) CGFloat headerHeight;
-@property (nonatomic, assign) CGFloat labelRowHeight;   // top row of the ruler (the playhead handle sits below it)
-- (void)setPlayheadX:(CGFloat)x visible:(BOOL)visible;
-@end
-
-@implementation JFWPlayheadView {
-    CALayer *_group;
-    CALayer *_line;
-    CAShapeLayer *_handle;
-    BOOL _visible;
-}
-
-static const CGFloat kPlayheadGroupWidth = 17;   // odd: the 1 pt line is the centre pixel, 8 pt on each side
-
-- (instancetype)initWithFrame:(NSRect)frameRect {
-    self = [super initWithFrame:frameRect];
-    if (self) {
-        self.wantsLayer = YES;
-        self.layer.masksToBounds = YES;
-
-        _group = [CALayer layer];
-        _group.anchorPoint = CGPointMake(0.5, 0);
-        _group.hidden = YES;
-
-        _line = [CALayer layer];
-        _line.backgroundColor = [NSColor colorWithWhite:1 alpha:0.9].CGColor;
-
-        _handle = [CAShapeLayer layer];
-        _handle.fillColor = [NSColor colorWithWhite:0.96 alpha:1].CGColor;
-        _handle.strokeColor = [NSColor colorWithWhite:0 alpha:0.35].CGColor;
-        _handle.lineWidth = 1;
-
-        [_group addSublayer:_line];
-        [_group addSublayer:_handle];
-        [self.layer addSublayer:_group];
-        _headerHeight = 40;
-        _labelRowHeight = JFWRulerLabelRowHeight(40);
-    }
-    return self;
-}
-
-- (BOOL)isFlipped { return NO; }
-- (NSView *)hitTest:(NSPoint)point { return nil; }
-
-- (void)setHeaderHeight:(CGFloat)h {
-    _headerHeight = h;
-    [self relayoutLayers];
-}
-
-- (void)setLabelRowHeight:(CGFloat)h {
-    _labelRowHeight = h;
-    [self relayoutLayers];
-}
-
-- (void)setFrameSize:(NSSize)newSize {
-    [super setFrameSize:newSize];
-    [self relayoutLayers];
-}
-
-- (void)relayoutLayers {
-    CGFloat h = self.bounds.size.height;
-    CGFloat hh = _headerHeight;
-    [CATransaction begin];
-    [CATransaction setDisableActions:YES];
-    _group.bounds = CGRectMake(0, 0, kPlayheadGroupWidth, h);
-    _handle.frame = _group.bounds;
-    // Wide handle with rounded top corners, sitting in the ruler's lower row, tip on the ruler's
-    // bottom edge (y grows upwards).
-    CGMutablePathRef path = CGPathCreateMutable();
-    CGFloat top = h - _labelRowHeight, tip = h - hh + 1;   // top touches the ruler divider
-    _line.frame = CGRectMake(8, 0, 1, tip + 1);   // ends at the tip, never pokes out above the handle
-    CGFloat shoulder = tip + (top - tip) * 0.45;
-    const CGFloat r = 3, left = 0.5, right = kPlayheadGroupWidth - 0.5, mid = (left + right) / 2;
-    CGPathMoveToPoint(path, NULL, left + r, top);
-    CGPathAddLineToPoint(path, NULL, right - r, top);
-    CGPathAddArcToPoint(path, NULL, right, top, right, top - r, r);
-    CGPathAddLineToPoint(path, NULL, right, shoulder);
-    CGPathAddLineToPoint(path, NULL, mid, tip);
-    CGPathAddLineToPoint(path, NULL, left, shoulder);
-    CGPathAddLineToPoint(path, NULL, left, top - r);
-    CGPathAddArcToPoint(path, NULL, left, top, left + r, top, r);
-    CGPathCloseSubpath(path);
-    _handle.path = path;
-    CGPathRelease(path);
-    [CATransaction commit];
-}
-
-- (void)setPlayheadX:(CGFloat)x visible:(BOOL)visible {
-    [CATransaction begin];
-    [CATransaction setDisableActions:YES];
-    if (visible != _visible) {
-        _visible = visible;
-        _group.hidden = !visible;
-    }
-    if (visible) {
-        // The layer is centred on the line's pixel; align that to a pixel centre so it stays crisp.
-        _group.position = CGPointMake(floor(x) + 0.5, 0);
-    }
-    [CATransaction commit];
-}
-
-@end
-
 #pragma mark - Timeline view
 
 @implementation JFWTimelineView {
     NSScrollView *_scrollView;
     JFWTimelineContentView *_content;
     JFWTimelineHeaderView *_header;
-    JFWPlayheadView *_playhead;
+    NSView *_playheadLine;   // 1 pt line, topmost subview of the document view
 
     NSMutableArray<JFWTrackCache *> *_tracks;
     CGFloat _totalHeight;
@@ -324,9 +216,12 @@ static const CGFloat kScrubSnapPixels = 8;   // how close (in points) the scrub 
     [self addSubview:_header];
     [self addSubview:_scrollView];
 
-    _playhead = [[JFWPlayheadView alloc] initWithFrame:NSZeroRect];
-    _playhead.headerHeight = _headerHeight;
-    [self addSubview:_playhead];
+    // The playhead line lives in the document view, so it scrolls with the content; its handle
+    // sits in the header (see -updatePlayheadPosition).
+    _playheadLine = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, 1, 100)];
+    _playheadLine.wantsLayer = YES;
+    _playheadLine.layer.backgroundColor = [NSColor colorWithWhite:1 alpha:0.9].CGColor;
+    [_content addSubview:_playheadLine];
 
     [[NSNotificationCenter defaultCenter] addObserver:self
                                              selector:@selector(clipViewBoundsDidChange:)
@@ -367,9 +262,6 @@ static const CGFloat kScrubSnapPixels = 8;   // how close (in points) the scrub 
     CGFloat hh = _headerHeight;
     _scrollView.frame = NSMakeRect(0, hh, b.size.width, MAX(0, b.size.height - hh));
     _header.frame = NSMakeRect(0, 0, _scrollView.contentSize.width, hh);
-    _playhead.frame = b;
-    _playhead.headerHeight = hh;
-    _playhead.labelRowHeight = JFWRulerLabelRowHeight(hh);
     [self updateContentSize];
     [self updateVisibleItems];
     [self updatePlayheadPosition];
@@ -848,7 +740,7 @@ static const CGFloat kScrubSnapPixels = 8;   // how close (in points) the scrub 
             }
         }
     }
-    [_content addSubview:v];
+    [_content addSubview:v positioned:NSWindowBelow relativeTo:_playheadLine];
 }
 
 #pragma mark Playhead
@@ -868,12 +760,12 @@ static const CGFloat kScrubSnapPixels = 8;   // how close (in points) the scrub 
     [self updatePlayheadPosition];
 }
 
+/// Cheap: moves the line (one layer-backed view in the document) and the handle (one in the header).
 - (void)updatePlayheadPosition {
-    NSClipView *clip = _scrollView.contentView;
-    CGFloat viewportW = clip.bounds.size.width;
-    CGFloat x = _currentTime * _pixelsPerSecond - clip.bounds.origin.x;
-
-    [_playhead setPlayheadX:x + _scrollView.frame.origin.x visible:(x >= 0 && x <= viewportW)];
+    CGFloat x = floor(_currentTime * _pixelsPerSecond);   // the line's pixel column, content coordinates
+    NSRect line = NSMakeRect(x, 0, 1, _content.frame.size.height);
+    if (!NSEqualRects(_playheadLine.frame, line)) _playheadLine.frame = line;
+    [_header setPlayheadX:x - self.scrollOffsetX];
 }
 
 #pragma mark Scrubbing
@@ -1171,7 +1063,7 @@ static const CGFloat kScrubSnapPixels = 8;   // how close (in points) the scrub 
         _clickCollapsesSelection = NO;
         for (JFWDragItem *item in _dragOrder) {   // raise dragged regions above the others
             JFWTimelineItemView *v = _visibleViews[item.path];
-            if (v) [_content addSubview:v positioned:NSWindowAbove relativeTo:nil];
+            if (v) [_content addSubview:v positioned:NSWindowBelow relativeTo:_playheadLine];   // above other items
         }
     }
 

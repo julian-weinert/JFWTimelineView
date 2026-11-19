@@ -6,7 +6,67 @@
 #import "JFWTimelineHeaderView.h"
 #import "JFWTimelineView+Internal.h"
 
-@implementation JFWTimelineHeaderView
+/// The playhead handle: a wide shield, 17 pt (the 1 pt line is the centre pixel, 8 pt on each side),
+/// filling the ruler's lower row, with its tip on the ruler's bottom edge.
+@interface JFWPlayheadHandleView : NSView
+@end
+
+@implementation JFWPlayheadHandleView
+static const CGFloat kHandleWidth = 17;
+
+- (BOOL)isFlipped { return YES; }
+
+- (void)drawRect:(NSRect)dirtyRect {
+    const CGFloat r = 3, left = 0.5, right = kHandleWidth - 0.5, mid = (left + right) / 2;
+    const CGFloat top = 0.5, tip = self.bounds.size.height - 1, shoulder = top + (tip - top) * 0.55;
+    NSBezierPath *p = [NSBezierPath bezierPath];
+    [p moveToPoint:NSMakePoint(left + r, top)];
+    [p lineToPoint:NSMakePoint(right - r, top)];
+    [p appendBezierPathWithArcFromPoint:NSMakePoint(right, top) toPoint:NSMakePoint(right, top + r) radius:r];
+    [p lineToPoint:NSMakePoint(right, shoulder)];
+    [p lineToPoint:NSMakePoint(mid, tip)];
+    [p lineToPoint:NSMakePoint(left, shoulder)];
+    [p lineToPoint:NSMakePoint(left, top + r)];
+    [p appendBezierPathWithArcFromPoint:NSMakePoint(left, top) toPoint:NSMakePoint(left + r, top) radius:r];
+    [p closePath];
+    [[NSColor colorWithWhite:0.96 alpha:1] setFill];
+    [p fill];
+    [[NSColor colorWithWhite:0 alpha:0.35] setStroke];
+    p.lineWidth = 1;
+    [p stroke];
+}
+@end
+
+@implementation JFWTimelineHeaderView {
+    JFWPlayheadHandleView *_handle;
+    CGFloat _playheadX;
+}
+
+- (instancetype)initWithFrame:(NSRect)frameRect {
+    self = [super initWithFrame:frameRect];
+    if (self) {
+        _handle = [[JFWPlayheadHandleView alloc] initWithFrame:NSMakeRect(0, 0, kHandleWidth, 10)];
+        [self addSubview:_handle];
+    }
+    return self;
+}
+
+- (void)setPlayheadX:(CGFloat)x {
+    _playheadX = x;
+    [self layoutHandle];
+}
+
+- (void)setFrameSize:(NSSize)newSize {
+    [super setFrameSize:newSize];
+    [self layoutHandle];
+}
+
+- (void)layoutHandle {
+    CGFloat rowH = JFWRulerLabelRowHeight(self.bounds.size.height);
+    NSRect f = NSMakeRect(_playheadX - (kHandleWidth - 1) / 2, rowH, kHandleWidth, self.bounds.size.height - rowH);
+    _handle.hidden = f.origin.x > self.bounds.size.width || NSMaxX(f) < 0;
+    if (!NSEqualRects(_handle.frame, f)) _handle.frame = f;
+}
 
 - (BOOL)isFlipped { return YES; }
 - (BOOL)isOpaque { return YES; }
