@@ -14,6 +14,7 @@
 
 static NSString *const kRegionIdentifier = @"region";
 static NSString *const kMarkerIdentifier = @"marker";
+static NSString *const kHeaderIdentifier = @"trackHeader";
 static const CGFloat kMarkerLaneHeight = 24;
 
 #pragma mark - Placeholder
@@ -215,6 +216,7 @@ static const CGFloat kMarkerLaneHeight = 24;
     zoomSlider.timeline = _timeline;
     [_timeline registerClass:[DemoRegionView class] forIdentifier:kRegionIdentifier];
     [_timeline registerClass:[JFWTimelineMarkerView class] forIdentifier:kMarkerIdentifier];
+    [_timeline registerClass:[JFWTimelineTrackHeaderView class] forIdentifier:kHeaderIdentifier];
     _timeline.delegate = self;
     _timeline.dataSource = self;   // triggers the first reloadData
     [bottom addSubview:_timeline];
@@ -340,6 +342,14 @@ static const CGFloat kMarkerLaneHeight = 24;
     view.color = track.color;
     view.seed = region.seed;
     return view;
+}
+
+- (JFWTimelineTrackHeaderView *)timelineView:(JFWTimelineView *)tv viewForHeaderOfTrack:(NSInteger)track {
+    DemoTrack *t = _model.tracks[track];
+    JFWTimelineTrackHeaderView *header = [tv makeViewWithIdentifier:kHeaderIdentifier];
+    header.title = t.name;
+    header.color = t.color;
+    return header;
 }
 
 - (CGFloat)timelineView:(JFWTimelineView *)tv heightOfTrack:(NSInteger)track {

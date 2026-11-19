@@ -19,6 +19,7 @@
 #import "JFWTimelineItemView.h"
 #import "JFWTimelineRegionView.h"
 #import "JFWTimelineMarkerView.h"
+#import "JFWTimelineTrackHeaderView.h"
 
 NS_ASSUME_NONNULL_BEGIN
 
@@ -76,6 +77,11 @@ NS_ASSUME_NONNULL_BEGIN
                       viewForItemAtIndexPath:(NSIndexPath *)indexPath;
 
 @optional
+
+/// Optional track headers: return a configured header view for a track, normally obtained from
+/// -makeViewWithIdentifier:. Implementing this shows the header column to the left of the tracks.
+/// The timeline sets the frame; set title, colour and any custom content here.
+- (nullable JFWTimelineTrackHeaderView *)timelineView:(JFWTimelineView *)timelineView viewForHeaderOfTrack:(NSInteger)track;
 
 /// Height of a track in points. Defaults to -defaultTrackHeight. Return a small value for
 /// tracks that hold markers.
@@ -136,6 +142,13 @@ didRequestDeleteItemsAtIndexPaths:(NSArray<NSIndexPath *> *)indexPaths;
 
 @property (nonatomic, assign) CGFloat defaultTrackHeight;  // default 80
 @property (nonatomic, assign) CGFloat headerHeight;        // default 40
+
+/// Width of the track header column (shown when the delegate provides header views). The user can
+/// drag the column's right edge; the timeline then sets this property, so bindings and KVO see it.
+/// The value is clamped to [minTrackHeaderWidth, maxTrackHeaderWidth].
+@property (nonatomic, assign) CGFloat trackHeaderWidth;     // default 160
+@property (nonatomic, assign) CGFloat minTrackHeaderWidth;  // default 80
+@property (nonatomic, assign) CGFloat maxTrackHeaderWidth;  // default 400
 /// Minimum scrollable length in seconds when content is shorter. Default 60.
 @property (nonatomic, assign) JFWTime minimumDuration;
 

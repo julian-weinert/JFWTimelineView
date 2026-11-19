@@ -123,12 +123,63 @@ typedef NS_ENUM(NSInteger, JFWDragMode) {
 
 @end
 
+#pragma mark - Track header column
+
+/// The column left of the tracks: fills the corner above the headers and the area below the last
+/// track in the ruler's colour, and hosts the synchronised header scroll view.
+@interface JFWTimelineHeaderColumnView : NSView
+@end
+
+@implementation JFWTimelineHeaderColumnView
+- (BOOL)isFlipped { return YES; }
+- (BOOL)isOpaque { return YES; }
+- (void)drawRect:(NSRect)dirtyRect {
+    [[NSColor colorWithWhite:0.15 alpha:1] setFill];
+    NSRectFill(dirtyRect);
+    [[NSColor colorWithWhite:0.07 alpha:1] setFill];
+    NSRectFill(NSMakeRect(self.bounds.size.width - 1, 0, 1, self.bounds.size.height));
+}
+@end
+
+/// Document view of the header scroll view. Header views sit at their track's y, the same coordinates
+/// as the tracks, so a synchronised clip origin keeps them aligned. Header views handle no mouse
+/// events; unhandled events reach this view, which runs the column's own interactions.
+@interface JFWTimelineHeaderDocView : NSView
+@property (nonatomic, weak) JFWTimelineView *owner;
+@end
+
+@interface JFWTimelineView (HeaderDocSupport)
+- (void)headerDocMouseDown:(NSEvent *)event;
+- (void)headerDocMouseDragged:(NSEvent *)event;
+- (void)headerDocMouseUp:(NSEvent *)event;
+- (void)headerDocAddCursorRects;
+@end
+
+@implementation JFWTimelineHeaderDocView
+- (BOOL)isFlipped { return YES; }
+- (BOOL)acceptsFirstMouse:(NSEvent *)event { return YES; }
+- (void)resetCursorRects { [super resetCursorRects]; [self.owner headerDocAddCursorRects]; }
+- (void)mouseDown:(NSEvent *)e    { [self.owner headerDocMouseDown:e]; }
+- (void)mouseDragged:(NSEvent *)e { [self.owner headerDocMouseDragged:e]; }
+- (void)mouseUp:(NSEvent *)e      { [self.owner headerDocMouseUp:e]; }
+/// Scrolling over the headers scrolls the tracks; the header scroll view only ever follows them.
+- (void)scrollWheel:(NSEvent *)e  { [self.owner.scrollView scrollWheel:e]; }
+@end
+
 #pragma mark - Timeline view
 
 @implementation JFWTimelineView {
     NSScrollView *_scrollView;
     JFWTimelineContentView *_content;
     JFWTimelineHeaderView *_header;
+    JFWTimelineHeaderColumnView *_headerColumn;   // track headers: column, synchronised scroll view, document
+    NSScrollView *_headerScroll;
+    JFWTimelineHeaderDocView *_headerDoc;
+    NSMutableDictionary<NSNumber *, NSView *> *_visibleHeaders;
+    BOOL _headersEnabled;                         // the delegate provides header views
+    CGFloat _lastHeaderOffsetY;
+    BOOL _widthDragging;
+    CGFloat _widthDragStartX, _widthDragStartWidth;
     CALayer *_playheadLine;   // 1 pt line, a sublayer of the document view, above the item layers
 
     NSMutableArray<JFWTrackCache *> *_tracks;
@@ -186,6 +237,9 @@ static const CGFloat kScrubSnapPixels = 8;   // how close (in points) the scrub 
     _maxPixelsPerSecond = 10000;
     _defaultTrackHeight = 80;
     _headerHeight = 40;
+    _trackHeaderWidth = 160;
+    _minTrackHeaderWidth = 80;
+    _maxTrackHeaderWidth = 400;
     _minimumDuration = 60;
     _snapsToGrid = YES;
 
@@ -194,6 +248,7 @@ static const CGFloat kScrubSnapPixels = 8;   // how close (in points) the scrub 
     _registeredClasses = [NSMutableDictionary dictionary];
     _reuseQueues = [NSMutableDictionary dictionary];
     _selection = [NSMutableSet set];
+    _visibleHeaders = [NSMutableDictionary dictionary];
 
     self.appearance = [NSAppearance appearanceNamed:NSAppearanceNameDarkAqua];
     self.wantsLayer = YES;
@@ -220,6 +275,23 @@ static const CGFloat kScrubSnapPixels = 8;   // how close (in points) the scrub 
     _header.timelineView = self;
     [self addSubview:_header];
     [self addSubview:_scrollView];
+
+    // Track header column: its own scroll view without scrollers, kept in step with the main one
+    // (Apple's "synchronizing scroll views" pattern), so headers clip and scroll like the tracks.
+    _headerColumn = [[JFWTimelineHeaderColumnView alloc] initWithFrame:NSZeroRect];
+    _headerColumn.hidden = YES;
+    _headerColumn.wantsLayer = YES;
+    _headerColumn.layer.masksToBounds = YES;   // as for the timeline itself: keep its backing content layer inside its frame
+    _headerDoc = [[JFWTimelineHeaderDocView alloc] initWithFrame:NSMakeRect(0, 0, 100, 100)];
+    _headerDoc.owner = self;
+    _headerScroll = [[NSScrollView alloc] initWithFrame:NSZeroRect];
+    _headerScroll.hasVerticalScroller = NO;
+    _headerScroll.hasHorizontalScroller = NO;
+    _headerScroll.drawsBackground = NO;
+    _headerScroll.borderType = NSNoBorder;
+    _headerScroll.documentView = _headerDoc;
+    [_headerColumn addSubview:_headerScroll];
+    [self addSubview:_headerColumn];
 
     // The playhead line is a layer in the document view, so it scrolls with the content; its handle
     // is a layer in the header (see -updatePlayheadPosition). Moving a layer costs no view work.
@@ -256,13 +328,42 @@ static const CGFloat kScrubSnapPixels = 8;   // how close (in points) the scrub 
     if (_inLayout) return;
     _inLayout = YES;
     NSRect b = self.bounds;
-    CGFloat hh = _headerHeight;
-    _scrollView.frame = NSMakeRect(0, hh, b.size.width, MAX(0, b.size.height - hh));
-    _header.frame = NSMakeRect(0, 0, _scrollView.contentSize.width, hh);
+    CGFloat hh = _headerHeight, hw = [self effectiveHeaderWidth];
+    _scrollView.frame = NSMakeRect(hw, hh, MAX(0, b.size.width - hw), MAX(0, b.size.height - hh));
+    _header.frame = NSMakeRect(hw, 0, _scrollView.contentSize.width, hh);
     [self updateContentSize];
+    [self layoutHeaderColumn];
     [self updateVisibleItems];
+    [self updateVisibleTrackHeaders];
     [self updatePlayheadPosition];
     _inLayout = NO;
+}
+
+/// Width of the header column: 0 unless the delegate provides header views.
+- (CGFloat)effectiveHeaderWidth {
+    return _headersEnabled ? _trackHeaderWidth : 0;
+}
+
+/// Sizes the column, its scroll view (exactly as tall as the main clip view, so both reach the same
+/// scroll offsets) and its document view, and brings the clip origin in step with the tracks.
+- (void)layoutHeaderColumn {
+    const CGFloat hw = [self effectiveHeaderWidth];
+    _headerColumn.hidden = (hw <= 0);
+    if (hw <= 0) return;
+    const NSSize clip = _scrollView.contentSize;
+    _headerColumn.frame = NSMakeRect(0, 0, hw, self.bounds.size.height);
+    _headerScroll.frame = NSMakeRect(0, _headerHeight, hw, clip.height);
+    _headerDoc.frame = NSMakeRect(0, 0, hw, MAX(_content.frame.size.height, clip.height));
+    [self syncHeaderScroll];
+}
+
+- (void)syncHeaderScroll {
+    NSClipView *c = _headerScroll.contentView;
+    const CGFloat y = _scrollView.contentView.bounds.origin.y;
+    if (c.bounds.origin.y != y) {
+        [c scrollToPoint:NSMakePoint(0, y)];
+        [_headerScroll reflectScrolledClipView:c];
+    }
 }
 
 - (JFWTime)documentDuration {
@@ -288,6 +389,11 @@ static const CGFloat kScrubSnapPixels = 8;   // how close (in points) the scrub 
     [_header setNeedsDisplay:YES];
     [self updatePlayheadPosition];
     [self updateVisibleItems];
+    if (_headersEnabled && _scrollView.contentView.bounds.origin.y != _lastHeaderOffsetY) {   // vertical scroll
+        _lastHeaderOffsetY = _scrollView.contentView.bounds.origin.y;
+        [self syncHeaderScroll];
+        [self updateVisibleTrackHeaders];
+    }
 }
 
 - (CGFloat)scrollOffsetX {
@@ -305,6 +411,33 @@ static const CGFloat kScrubSnapPixels = 8;   // how close (in points) the scrub 
 
 - (void)setDelegate:(id<JFWTimelineViewDelegate>)delegate {
     _delegate = delegate;
+    [self refreshHeadersEnabled];
+}
+
+/// Headers are shown when (and only when) the delegate provides header views.
+- (void)refreshHeadersEnabled {
+    const BOOL enabled = [_delegate respondsToSelector:@selector(timelineView:viewForHeaderOfTrack:)];
+    if (enabled == _headersEnabled) return;
+    _headersEnabled = enabled;
+    [self layoutManually];
+}
+
+- (void)setTrackHeaderWidth:(CGFloat)width {
+    width = MIN(MAX(width, _minTrackHeaderWidth), MAX(_minTrackHeaderWidth, _maxTrackHeaderWidth));
+    if (width == _trackHeaderWidth) return;
+    _trackHeaderWidth = width;
+    [self layoutManually];
+    [_headerDoc.window invalidateCursorRectsForView:_headerDoc];
+}
+
+- (void)setMinTrackHeaderWidth:(CGFloat)width {
+    _minTrackHeaderWidth = MAX(width, 0);
+    self.trackHeaderWidth = _trackHeaderWidth;   // re-clamp
+}
+
+- (void)setMaxTrackHeaderWidth:(CGFloat)width {
+    _maxTrackHeaderWidth = width;
+    self.trackHeaderWidth = _trackHeaderWidth;
 }
 
 - (void)setHeaderHeight:(CGFloat)headerHeight {
@@ -647,7 +780,10 @@ static const CGFloat kScrubSnapPixels = 8;   // how close (in points) the scrub 
 - (void)reloadData {
     for (JFWTimelineItemView *v in _visibleViews.allValues) [self recycleView:v];
     [_visibleViews removeAllObjects];
+    for (NSView *v in _visibleHeaders.allValues) [self recycleView:v];
+    [_visibleHeaders removeAllObjects];
     [self cancelDragState];
+    [self refreshHeadersEnabled];
 
     [self rebuildCache];
 
@@ -660,8 +796,10 @@ static const CGFloat kScrubSnapPixels = 8;   // how close (in points) the scrub 
     _selection = valid;
 
     [self updateContentSize];
+    [self layoutHeaderColumn];
     _content.needsDisplay = YES;
     [self updateVisibleItems];
+    [self updateVisibleTrackHeaders];
     [self updatePlayheadPosition];
 }
 
@@ -754,6 +892,80 @@ static const CGFloat kScrubSnapPixels = 8;   // how close (in points) the scrub 
         if (!NSEqualRects(v.frame, f)) { v.frame = f; framesChanged = YES; }
     }];
     if (framesChanged || gone.count) [_content.window invalidateCursorRectsForView:_content];   // rects follow the item frames
+}
+
+#pragma mark Track headers
+
+static const CGFloat kHeaderEdgeGrabWidth = 4;   // right edge of the column: drag to change its width
+
+/// Like -updateVisibleItems, for the header column: asks the delegate for views of the tracks
+/// intersecting the viewport, recycles the others, and positions them at their track's y.
+- (void)updateVisibleTrackHeaders {
+    id<JFWTimelineViewDelegate> del = _delegate;
+    const CGFloat hw = [self effectiveHeaderWidth];
+    if (!_headersEnabled || hw <= 0 || _tracks.count == 0) {
+        if (_visibleHeaders.count) {
+            for (NSView *v in _visibleHeaders.allValues) [self recycleView:v];
+            [_visibleHeaders removeAllObjects];
+        }
+        return;
+    }
+    const NSRect vis = _scrollView.contentView.bounds;
+    NSMutableSet<NSNumber *> *needed = [NSMutableSet set];
+    for (NSInteger t = [self trackIndexAtY:vis.origin.y]; t <= [self trackIndexAtY:NSMaxY(vis)]; t++) {
+        JFWTrackCache *c = _tracks[t];
+        if (c->y >= NSMaxY(vis) || c->y + c->height <= vis.origin.y) continue;
+        [needed addObject:@(t)];
+    }
+    BOOL changed = NO;
+    for (NSNumber *k in _visibleHeaders.allKeys) {
+        if ([needed containsObject:k]) continue;
+        [self recycleView:_visibleHeaders[k]];
+        [_visibleHeaders removeObjectForKey:k];
+        changed = YES;
+    }
+    for (NSNumber *k in needed) {
+        if (_visibleHeaders[k]) continue;
+        JFWTimelineTrackHeaderView *v = [del timelineView:self viewForHeaderOfTrack:k.integerValue];
+        if (!v) continue;
+        v.hidden = NO;
+        v.track = k.integerValue;
+        if (v.superview != _headerDoc) [_headerDoc addSubview:v];
+        _visibleHeaders[k] = v;
+        changed = YES;
+    }
+    [_visibleHeaders enumerateKeysAndObjectsUsingBlock:^(NSNumber *k, NSView *v, BOOL *stop) {
+        JFWTrackCache *c = self->_tracks[k.integerValue];
+        NSRect f = NSMakeRect(0, c->y, hw, c->height);
+        if (!NSEqualRects(v.frame, f)) v.frame = f;
+    }];
+    if (changed) [_headerDoc.window invalidateCursorRectsForView:_headerDoc];
+}
+
+- (void)headerDocAddCursorRects {
+    const CGFloat hw = [self effectiveHeaderWidth];
+    if (_maxTrackHeaderWidth > _minTrackHeaderWidth) {
+        [_headerDoc addCursorRect:NSMakeRect(hw - kHeaderEdgeGrabWidth, 0, kHeaderEdgeGrabWidth, _headerDoc.frame.size.height)
+                           cursor:[NSCursor resizeLeftRightCursor]];
+    }
+}
+
+- (void)headerDocMouseDown:(NSEvent *)event {
+    const NSPoint p = [_headerDoc convertPoint:event.locationInWindow fromView:nil];
+    if (p.x >= [self effectiveHeaderWidth] - kHeaderEdgeGrabWidth) {
+        _widthDragging = YES;
+        _widthDragStartX = [self convertPoint:event.locationInWindow fromView:nil].x;
+        _widthDragStartWidth = _trackHeaderWidth;
+    }
+}
+
+- (void)headerDocMouseDragged:(NSEvent *)event {
+    if (!_widthDragging) return;
+    self.trackHeaderWidth = _widthDragStartWidth + ([self convertPoint:event.locationInWindow fromView:nil].x - _widthDragStartX);
+}
+
+- (void)headerDocMouseUp:(NSEvent *)event {
+    _widthDragging = NO;
 }
 
 /// Resizable items (regions) go below the fixed ones (markers), so markers are never hidden.
