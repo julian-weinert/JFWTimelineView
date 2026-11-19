@@ -84,9 +84,7 @@ typedef NS_ENUM(NSInteger, JFWDragMode) {
 - (void)contentMouseMoved:(NSEvent *)event;
 @end
 
-@implementation JFWTimelineContentView {
-    NSTrackingArea *_tracking;
-}
+@implementation JFWTimelineContentView
 
 - (BOOL)isFlipped { return YES; }
 - (BOOL)isOpaque { return YES; }
@@ -95,15 +93,17 @@ typedef NS_ENUM(NSInteger, JFWDragMode) {
 
 - (void)drawRect:(NSRect)dirtyRect { [self.owner drawContentInRect:dirtyRect]; }
 
-- (void)updateTrackingAreas {
-    [super updateTrackingAreas];
-    if (_tracking) [self removeTrackingArea:_tracking];
-    _tracking = [[NSTrackingArea alloc] initWithRect:NSZeroRect
-                                             options:NSTrackingMouseMoved | NSTrackingMouseEnteredAndExited |
-                                                     NSTrackingActiveInKeyWindow | NSTrackingInVisibleRect
-                                               owner:self
-                                            userInfo:nil];
-    [self addTrackingArea:_tracking];
+/// One tracking area for the lifetime of the view; NSTrackingInVisibleRect keeps it in sync.
+- (instancetype)initWithFrame:(NSRect)frameRect {
+    self = [super initWithFrame:frameRect];
+    if (self) {
+        [self addTrackingArea:[[NSTrackingArea alloc] initWithRect:NSZeroRect
+                                                           options:NSTrackingMouseMoved | NSTrackingMouseEnteredAndExited |
+                                                                   NSTrackingActiveInKeyWindow | NSTrackingInVisibleRect
+                                                             owner:self
+                                                          userInfo:nil]];
+    }
+    return self;
 }
 
 - (void)mouseMoved:(NSEvent *)e  { [self.owner contentMouseMoved:e]; }
