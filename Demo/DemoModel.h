@@ -23,6 +23,9 @@ NS_ASSUME_NONNULL_BEGIN
 /// Regions have a duration; markers are items with zero duration. The library does not care,
 /// the demo only uses this to pick the lane height and the view.
 @property (nonatomic) BOOL isMarkerLane;
+/// The track's height in points; the timeline asks for it and the demo updates it when the user
+/// drags the bottom edge of the track header.
+@property (nonatomic) CGFloat height;
 @property (nonatomic, strong) NSMutableArray<DemoRegion *> *regions;
 /// Inserts keeping the array sorted by start time; returns the insertion index.
 - (NSInteger)insertRegion:(DemoRegion *)region;

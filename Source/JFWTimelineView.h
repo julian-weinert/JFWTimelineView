@@ -84,8 +84,21 @@ NS_ASSUME_NONNULL_BEGIN
 - (nullable JFWTimelineTrackHeaderView *)timelineView:(JFWTimelineView *)timelineView viewForHeaderOfTrack:(NSInteger)track;
 
 /// Height of a track in points. Defaults to -defaultTrackHeight. Return a small value for
-/// tracks that hold markers.
+/// tracks that hold markers. Asked again whenever heights are re-read (a track header resize, or
+/// -noteHeightOfTracksChanged), so it must return the client's current height. Values below 1 pt
+/// are treated as 1.
 - (CGFloat)timelineView:(JFWTimelineView *)timelineView heightOfTrack:(NSInteger)track;
+
+/// Track height resizing is entirely up to the client. If this returns YES, the bottom edge of the
+/// track's header shows a resize cursor and can be dragged. Not implemented means NO.
+- (BOOL)timelineView:(JFWTimelineView *)timelineView canChangeHeightOfTrack:(NSInteger)track;
+
+/// The user is dragging the bottom edge of a track's header. `height` is the track's height when the
+/// drag started plus the pointer's offset (at least 1 pt); it is sent on every drag event. The
+/// timeline does not change the height itself: store it (clamped or not) so that
+/// -timelineView:heightOfTrack: returns it, and the timeline re-reads the heights right after this
+/// call. If you ignore it, the track does not resize.
+- (void)timelineView:(JFWTimelineView *)timelineView didChangeHeight:(CGFloat)height ofTrack:(NSInteger)track;
 
 /// The user is dragging the scrub handle (or clicked in the ruler). The timeline does NOT
 /// move the playhead on its own; call -setCurrentTime: in response.
@@ -163,6 +176,11 @@ didRequestDeleteItemsAtIndexPaths:(NSArray<NSIndexPath *> *)indexPaths;
 - (nullable __kindof NSView *)makeViewWithIdentifier:(NSString *)identifier;
 
 #pragma mark Reloading
+
+/// Re-reads only the track heights (-timelineView:heightOfTrack:) and re-lays out the tracks, items and
+/// headers. Call it after changing a height in code; the header drag calls it for you. Much cheaper
+/// than -reloadData, which re-queries every item.
+- (void)noteHeightOfTracksChanged;
 
 /// Re-queries the data source and rebuilds all visible item views.
 - (void)reloadData;

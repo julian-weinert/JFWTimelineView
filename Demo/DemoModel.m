@@ -54,6 +54,7 @@
     DemoTrack *markers = [[DemoTrack alloc] init];
     markers.name = @"Markers";
     markers.isMarkerLane = YES;
+    markers.height = 24;
     markers.color = [NSColor colorWithCalibratedRed:1.0 green:0.80 blue:0.25 alpha:1];
     const double markerTimes[] = { 2.5, 9, 17.25, 26 };
     for (size_t i = 0; i < sizeof(markerTimes) / sizeof(markerTimes[0]); i++) {
@@ -67,6 +68,7 @@
     for (size_t i = 0; i < sizeof(spec) / sizeof(spec[0]); i++) {
         DemoTrack *t = [[DemoTrack alloc] init];
         t.name = @(spec[i].name);
+        t.height = 76;
         t.color = [NSColor colorWithCalibratedHue:spec[i].h saturation:spec[i].s brightness:spec[i].b alpha:1];
         JFWTime cursor = drand48() * 4;
         int n = 2 + (int)(drand48() * 2);   // two or three mock regions per track

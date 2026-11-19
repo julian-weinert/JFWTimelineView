@@ -353,7 +353,16 @@ static const CGFloat kMarkerLaneHeight = 24;
 }
 
 - (CGFloat)timelineView:(JFWTimelineView *)tv heightOfTrack:(NSInteger)track {
-    return _model.tracks[track].isMarkerLane ? kMarkerLaneHeight : 76;
+    return _model.tracks[track].height;
+}
+
+// Height resizing is the client's job: the timeline reports where the user drags, the model decides.
+- (BOOL)timelineView:(JFWTimelineView *)tv canChangeHeightOfTrack:(NSInteger)track {
+    return !_model.tracks[track].isMarkerLane;
+}
+
+- (void)timelineView:(JFWTimelineView *)tv didChangeHeight:(CGFloat)height ofTrack:(NSInteger)track {
+    _model.tracks[track].height = MIN(MAX(height, 40), 240);
 }
 
 - (void)timelineView:(JFWTimelineView *)tv requestedScrubTime:(JFWTime)time {

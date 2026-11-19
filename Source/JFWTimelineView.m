@@ -180,6 +180,8 @@ typedef NS_ENUM(NSInteger, JFWDragMode) {
     CGFloat _lastHeaderOffsetY;
     BOOL _widthDragging;
     CGFloat _widthDragStartX, _widthDragStartWidth;
+    NSInteger _heightDragTrack;                   // track whose header bottom edge is being dragged, or -1
+    CGFloat _heightDragStartY, _heightDragStartHeight;
     CALayer *_playheadLine;   // 1 pt line, a sublayer of the document view, above the item layers
 
     NSMutableArray<JFWTrackCache *> *_tracks;
@@ -249,6 +251,7 @@ static const CGFloat kScrubSnapPixels = 8;   // how close (in points) the scrub 
     _reuseQueues = [NSMutableDictionary dictionary];
     _selection = [NSMutableSet set];
     _visibleHeaders = [NSMutableDictionary dictionary];
+    _heightDragTrack = -1;
 
     self.appearance = [NSAppearance appearanceNamed:NSAppearanceNameDarkAqua];
     self.wantsLayer = YES;
@@ -747,10 +750,8 @@ static const CGFloat kScrubSnapPixels = 8;   // how close (in points) the scrub 
     [_tracks removeAllObjects];
     _maxEnd = 0;
     id<JFWTimelineViewDataSource> ds = _dataSource;
-    id<JFWTimelineViewDelegate> del = _delegate;
     CGFloat y = 0;
     NSInteger nTracks = ds ? [ds numberOfTracksInTimelineView:self] : 0;
-    BOOL customHeights = [del respondsToSelector:@selector(timelineView:heightOfTrack:)];
 
     for (NSInteger t = 0; t < nTracks; t++) {
         JFWTrackCache *c = [[JFWTrackCache alloc] init];
@@ -770,11 +771,37 @@ static const CGFloat kScrubSnapPixels = 8;   // how close (in points) the scrub 
             for (NSInteger k = 0; k < n; k++) c->positionForIndex[c->entries[k].index] = k;
         }
         c->y = y;
-        c->height = customHeights ? [del timelineView:self heightOfTrack:t] : _defaultTrackHeight;
+        c->height = [self heightOfTrack:t];
         y += c->height;
         [_tracks addObject:c];
     }
     _totalHeight = y;
+}
+
+/// The delegate's height for a track (or the default), never below 1 pt.
+- (CGFloat)heightOfTrack:(NSInteger)track {
+    id<JFWTimelineViewDelegate> del = _delegate;
+    CGFloat h = [del respondsToSelector:@selector(timelineView:heightOfTrack:)]
+        ? [del timelineView:self heightOfTrack:track] : _defaultTrackHeight;
+    return MAX(h, 1);
+}
+
+- (void)noteHeightOfTracksChanged {
+    CGFloat y = 0;
+    for (NSInteger t = 0; t < (NSInteger)_tracks.count; t++) {
+        JFWTrackCache *c = _tracks[t];
+        c->y = y;
+        c->height = [self heightOfTrack:t];
+        y += c->height;
+    }
+    _totalHeight = y;
+    [self updateContentSize];
+    [self layoutHeaderColumn];
+    _content.needsDisplay = YES;
+    [self updateVisibleItems];
+    [self updateVisibleTrackHeaders];
+    [self updatePlayheadPosition];
+    [_headerDoc.window invalidateCursorRectsForView:_headerDoc];
 }
 
 - (void)reloadData {
@@ -942,30 +969,72 @@ static const CGFloat kHeaderEdgeGrabWidth = 4;   // right edge of the column: dr
     if (changed) [_headerDoc.window invalidateCursorRectsForView:_headerDoc];
 }
 
+- (BOOL)canChangeHeightOfTrack:(NSInteger)track {
+    id<JFWTimelineViewDelegate> del = _delegate;
+    return [del respondsToSelector:@selector(timelineView:canChangeHeightOfTrack:)]
+        && [del timelineView:self canChangeHeightOfTrack:track];
+}
+
+/// The track whose bottom edge is within the grab zone of doc-view y (and can be resized), or -1.
+- (NSInteger)resizableTrackAtBottomEdgeY:(CGFloat)y {
+    for (NSNumber *k in _visibleHeaders) {
+        JFWTrackCache *c = _tracks[k.integerValue];
+        if (fabs(y - (c->y + c->height)) <= kHeaderEdgeGrabWidth && [self canChangeHeightOfTrack:k.integerValue]) return k.integerValue;
+    }
+    return -1;
+}
+
 - (void)headerDocAddCursorRects {
     const CGFloat hw = [self effectiveHeaderWidth];
     if (_maxTrackHeaderWidth > _minTrackHeaderWidth) {
         [_headerDoc addCursorRect:NSMakeRect(hw - kHeaderEdgeGrabWidth, 0, kHeaderEdgeGrabWidth, _headerDoc.frame.size.height)
                            cursor:[NSCursor resizeLeftRightCursor]];
     }
+    for (NSNumber *k in _visibleHeaders) {   // the bottom edge of every resizable track's header
+        JFWTrackCache *c = _tracks[k.integerValue];
+        if (![self canChangeHeightOfTrack:k.integerValue]) continue;
+        [_headerDoc addCursorRect:NSMakeRect(0, c->y + c->height - kHeaderEdgeGrabWidth, hw - kHeaderEdgeGrabWidth, 2 * kHeaderEdgeGrabWidth)
+                           cursor:[NSCursor resizeUpDownCursor]];
+    }
 }
 
 - (void)headerDocMouseDown:(NSEvent *)event {
     const NSPoint p = [_headerDoc convertPoint:event.locationInWindow fromView:nil];
+    _widthDragging = NO;
+    _heightDragTrack = -1;
     if (p.x >= [self effectiveHeaderWidth] - kHeaderEdgeGrabWidth) {
         _widthDragging = YES;
         _widthDragStartX = [self convertPoint:event.locationInWindow fromView:nil].x;
         _widthDragStartWidth = _trackHeaderWidth;
+        return;
+    }
+    const NSInteger t = [self resizableTrackAtBottomEdgeY:p.y];
+    if (t >= 0) {
+        _heightDragTrack = t;
+        _heightDragStartY = p.y;
+        _heightDragStartHeight = _tracks[t]->height;
     }
 }
 
 - (void)headerDocMouseDragged:(NSEvent *)event {
-    if (!_widthDragging) return;
-    self.trackHeaderWidth = _widthDragStartWidth + ([self convertPoint:event.locationInWindow fromView:nil].x - _widthDragStartX);
+    if (_widthDragging) {
+        self.trackHeaderWidth = _widthDragStartWidth + ([self convertPoint:event.locationInWindow fromView:nil].x - _widthDragStartX);
+    } else if (_heightDragTrack >= 0 && _heightDragTrack < (NSInteger)_tracks.count) {
+        // The client owns the logic: report the proposed height, then re-read the heights. If the client
+        // ignores the call, heightOfTrack: still returns the old value and nothing changes.
+        const CGFloat y = [_headerDoc convertPoint:event.locationInWindow fromView:nil].y;
+        const CGFloat proposed = MAX(1, _heightDragStartHeight + (y - _heightDragStartY));
+        id<JFWTimelineViewDelegate> del = _delegate;
+        if ([del respondsToSelector:@selector(timelineView:didChangeHeight:ofTrack:)]) {
+            [del timelineView:self didChangeHeight:proposed ofTrack:_heightDragTrack];
+            [self noteHeightOfTracksChanged];
+        }
+    }
 }
 
 - (void)headerDocMouseUp:(NSEvent *)event {
     _widthDragging = NO;
+    _heightDragTrack = -1;
 }
 
 /// Resizable items (regions) go below the fixed ones (markers), so markers are never hidden.
