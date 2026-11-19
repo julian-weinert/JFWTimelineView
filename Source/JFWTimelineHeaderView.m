@@ -8,7 +8,7 @@
 #import "JFWTimelineView+Internal.h"
 
 static const CGFloat kHandleWidth = 17;   // odd: the 1 pt line is the centre pixel, 8 pt on each side
-static const CGFloat kEndHandleWidth = 14;   // the end marker's handle, in the label row, just left of its line
+static const CGFloat kEndHandleWidth = 16;   // the end marker's handle: an arrow in the label row, right of its line
 
 @implementation JFWTimelineHeaderView {
     CAShapeLayer *_handle;   // the playhead handle: a wide shield in the ruler's lower row, tip on its bottom edge
@@ -41,7 +41,6 @@ static const CGFloat kEndHandleWidth = 14;   // the end marker's handle, in the 
         [self.layer addSublayer:_endShade];
         _endHandle = [CAShapeLayer layer];
         _endHandle.fillColor = [NSColor colorWithWhite:0.72 alpha:1].CGColor;
-        _endHandle.fillRule = kCAFillRuleEvenOdd;   // the grip lines are holes
         _endHandle.strokeColor = [NSColor colorWithWhite:0 alpha:0.4].CGColor;
         _endHandle.lineWidth = 1;
         _endHandle.zPosition = 1;
@@ -68,9 +67,9 @@ static const CGFloat kEndHandleWidth = 14;   // the end marker's handle, in the 
     [self.window invalidateCursorRectsForView:self];   // the handle's cursor rect follows it
 }
 
-/// The end handle's frame in header coordinates: the label row, its right edge at the end line.
+/// The end handle's frame in header coordinates: the label row, right of the end line, its tip on the line.
 - (NSRect)endHandleRect {
-    return NSMakeRect(_endX + 1 - kEndHandleWidth, 0, kEndHandleWidth, JFWRulerLabelRowHeight(self.bounds.size.height) - 1);
+    return NSMakeRect(_endX + 1, 0, kEndHandleWidth, JFWRulerLabelRowHeight(self.bounds.size.height) - 1);
 }
 
 /// Where the user can grab the handle (a little generous).
@@ -79,7 +78,7 @@ static const CGFloat kEndHandleWidth = 14;   // the end marker's handle, in the 
 }
 
 - (void)layoutEndHandle {
-    const BOOL shown = !isnan(_endX) && _endX > -kEndHandleWidth && _endX < self.bounds.size.width + kEndHandleWidth;
+    const BOOL shown = !isnan(_endX) && _endX + 1 + kEndHandleWidth > 0 && _endX + 1 < self.bounds.size.width;
     const NSRect r = [self endHandleRect];
     const BOOL down = [self layerYRunsDown];
     [CATransaction begin];
@@ -93,16 +92,16 @@ static const CGFloat kEndHandleWidth = 14;   // the end marker's handle, in the 
         _endHandle.frame = CGRectMake(r.origin.x, down ? 0 : self.bounds.size.height - r.size.height, r.size.width, r.size.height);
         CGMutablePathRef path = CGPathCreateMutable();
         const CGFloat w = r.size.width, h = r.size.height, rad = 3;
-        // rounded on the left (the side facing the song), square on the right where the line continues
-        CGPathMoveToPoint(path, NULL, w, 0.5);
-        CGPathAddLineToPoint(path, NULL, rad + 0.5, 0.5);
-        CGPathAddArcToPoint(path, NULL, 0.5, 0.5, 0.5, rad + 0.5, rad);
-        CGPathAddLineToPoint(path, NULL, 0.5, h - rad - 0.5);
-        CGPathAddArcToPoint(path, NULL, 0.5, h - 0.5, rad + 0.5, h - 0.5, rad);
-        CGPathAddLineToPoint(path, NULL, w, h - 0.5);
+        // An arrow pointing left at the end line: the tip touches the line, the right corners are rounded.
+        const CGFloat tip = MIN(7, w / 2);
+        CGPathMoveToPoint(path, NULL, 0.5, h / 2);
+        CGPathAddLineToPoint(path, NULL, tip, 0.5);
+        CGPathAddLineToPoint(path, NULL, w - rad - 0.5, 0.5);
+        CGPathAddArcToPoint(path, NULL, w - 0.5, 0.5, w - 0.5, rad + 0.5, rad);
+        CGPathAddLineToPoint(path, NULL, w - 0.5, h - rad - 0.5);
+        CGPathAddArcToPoint(path, NULL, w - 0.5, h - 0.5, w - rad - 0.5, h - 0.5, rad);
+        CGPathAddLineToPoint(path, NULL, tip, h - 0.5);
         CGPathCloseSubpath(path);
-        CGPathAddRect(path, NULL, CGRectMake(w - 8, 4, 1, MAX(h - 8, 2)));   // two grip lines as holes
-        CGPathAddRect(path, NULL, CGRectMake(w - 5, 4, 1, MAX(h - 8, 2)));
         _endHandle.path = path;
         CGPathRelease(path);
     }

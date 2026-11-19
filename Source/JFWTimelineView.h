@@ -36,14 +36,16 @@ NS_ASSUME_NONNULL_BEGIN
 @optional
 
 /// Total length of the timeline in seconds. It sets the scrollable extent (never less than
-/// -minimumDuration), and, when the client lets the user change it (see below), the position of the
-/// end marker. If not implemented, the extent is derived from the last item plus some headroom.
+/// -minimumDuration, except while the end marker is shown) and, when the client lets the user change
+/// it (see below), the position of the end marker. If not implemented, the extent is derived from the last item plus some headroom.
 - (JFWTime)durationOfTimelineView:(JFWTimelineView *)timelineView;
 
 /// If this returns YES (and -durationOfTimelineView: is implemented), an end marker appears at the
-/// end of the timeline: a line, a dimmed area beyond it, and a handle in the ruler to drag, like the
-/// project end marker in Logic Pro. The scrollable extent then reaches a little past the end so the
-/// handle can be dragged to the right. Not implemented means NO: no marker, and the extent is
+/// end of the timeline: a line, a dimmed area beyond it, and an arrow-shaped handle in the ruler to
+/// drag, like the project end marker in Logic Pro. The scrollable extent is then only a little longer
+/// than the marker (and than the last item), and follows it as it moves: it lengthens as the marker is
+/// dragged right, and shortens, with a short animated scroll when needed, once the drag ends.
+/// -minimumDuration does not stretch it. Not implemented means NO: no marker, and the extent is
 /// exactly as without this feature. Re-read on -reloadData and -noteDurationChanged.
 - (BOOL)canChangeDurationOfTimelineView:(JFWTimelineView *)timelineView;
 
@@ -178,7 +180,8 @@ didRequestDeleteItemsAtIndexPaths:(NSArray<NSIndexPath *> *)indexPaths;
 @property (nonatomic, assign) CGFloat trackHeaderWidth;     // default 160
 @property (nonatomic, assign) CGFloat minTrackHeaderWidth;  // default 80
 @property (nonatomic, assign) CGFloat maxTrackHeaderWidth;  // default 400
-/// Minimum scrollable length in seconds when content is shorter. Default 60.
+/// Minimum scrollable length in seconds when content is shorter. Default 60. Not used while the end
+/// marker is shown.
 @property (nonatomic, assign) JFWTime minimumDuration;
 
 @property (nonatomic, readonly) JFWTimeRange visibleTimeRange;

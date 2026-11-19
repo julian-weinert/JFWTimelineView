@@ -392,21 +392,30 @@ static const CGFloat kScrubSnapPixels = 8;   // how close (in points) the scrub 
     if ([ds respondsToSelector:@selector(durationOfTimelineView:)]) {
         d = [ds durationOfTimelineView:self];
     }
-    if (_endMarkerEnabled) d = MAX(d, _maxEnd);   // the duration is the client's to set, items may still lie past it
+    // With the end marker the timeline is only a little longer than the marker (and than the last item,
+    // which may lie past it); minimumDuration does not stretch it.
+    if (_endMarkerEnabled) return MAX(d, _maxEnd);
     return MAX(d, _minimumDuration);
+}
+
+static const CGFloat kEndMarkerMargin = 48;   // how far the scrollable area reaches past the end marker, in points
+
+/// The document width for a viewport: the duration (plus the end marker's margin, so its handle stays
+/// reachable), but at least the viewport.
+- (CGFloat)contentWidthForViewportWidth:(CGFloat)viewportWidth {
+    const CGFloat margin = _endMarkerEnabled ? kEndMarkerMargin : 0;
+    return MAX(viewportWidth, ceil([self documentDuration] * _pixelsPerSecond) + margin);
 }
 
 - (void)updateContentSize {
     NSSize viewport = _scrollView.contentSize;
-    // With the end marker, the extent reaches a quarter of the viewport past the end so the handle can be
-    // dragged right even when scrolled to the end; without it the width is just the duration.
-    CGFloat headroom = _endMarkerEnabled ? ceil(viewport.width * 0.25) : 0;
-    CGFloat w = MAX(viewport.width, ceil([self documentDuration] * _pixelsPerSecond) + headroom);
+    CGFloat w = [self contentWidthForViewportWidth:viewport.width];
     CGFloat h = MAX(viewport.height, _totalHeight);
     NSSize cur = _content.frame.size;
-    // Dragging the end handle left shrinks the duration, hence the extent, which would clamp the scroll offset
-    // and feed the shift back into the next proposal. So the extent only grows during the drag.
-    if (_endMarkerDragging) w = MAX(w, cur.width);
+    // While the end handle is dragged left the extent follows the marker but never below what is scrolled
+    // into view: shrinking past it would clamp the scroll offset, shift the content under the pointer and
+    // feed that shift into the next proposal. The view settles when the drag ends (-endMarkerDragDidEnd).
+    if (_endMarkerDragging) w = MAX(w, _scrollView.contentView.bounds.origin.x + viewport.width);
     if (cur.width != w || cur.height != h) {
         [_content setFrameSize:NSMakeSize(w, h)];
     }
@@ -903,9 +912,25 @@ static const NSUInteger kMinimumPoolSize = 48;
     [self noteDurationChanged];
 }
 
+/// The drag ended: the extent may shrink to just past the marker now. If that would clamp the scroll offset,
+/// the view scrolls there with a short animation first (not when the window is hidden or Reduce Motion is on),
+/// instead of the content jumping.
 - (void)endMarkerDragDidEnd {
     _endMarkerDragging = NO;
-    [self noteDurationChanged];   // the extent may shrink to the new duration now
+    [self refreshEndMarkerState];
+    NSClipView *clip = _scrollView.contentView;
+    const CGFloat offset = clip.bounds.origin.x;
+    const CGFloat target = MAX(0, MIN(offset, [self contentWidthForViewportWidth:_scrollView.contentSize.width] - _scrollView.contentSize.width));
+    if (target < offset - 0.5 && self.window.isVisible && !NSWorkspace.sharedWorkspace.accessibilityDisplayShouldReduceMotion) {
+        [NSAnimationContext runAnimationGroup:^(NSAnimationContext *context) {
+            context.duration = 0.2;
+            [clip.animator setBoundsOrigin:NSMakePoint(target, clip.bounds.origin.y)];
+        } completionHandler:^{
+            [self noteDurationChanged];
+        }];
+    } else {
+        [self noteDurationChanged];
+    }
 }
 
 - (void)reloadData {
