@@ -7,12 +7,11 @@
 
 @implementation NSIndexPath (JFWTimeline)
 
-+ (NSIndexPath *)jfw_indexPathForItem:(NSInteger)item inTrack:(NSInteger)track {
++ (NSIndexPath *)indexPathForItem:(NSInteger)item inTrack:(NSInteger)track {
     return [NSIndexPath indexPathForItem:item inSection:track];
 }
 
-- (NSInteger)jfw_track  { return self.section; }
-- (NSInteger)jfw_item { return self.item; }
+- (NSInteger)track { return self.section; }
 
 @end
 

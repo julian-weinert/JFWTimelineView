@@ -298,7 +298,7 @@ static const CGFloat kMarkerLaneHeight = 24;
 }
 
 - (JFWTimeRange)timelineView:(JFWTimelineView *)tv timeRangeForItemAtIndexPath:(NSIndexPath *)p {
-    return _model.tracks[p.jfw_track].regions[p.jfw_item].range;
+    return _model.tracks[p.track].regions[p.item].range;
 }
 
 - (JFWTime)durationOfTimelineView:(JFWTimelineView *)tv {
@@ -306,7 +306,7 @@ static const CGFloat kMarkerLaneHeight = 24;
 }
 
 - (NSIndexPath *)timelineView:(JFWTimelineView *)tv setTimeRange:(JFWTimeRange)range forItemAtIndexPath:(NSIndexPath *)p {
-    return [self applyRange:range toRegionAt:p inTrack:p.jfw_track];
+    return [self applyRange:range toRegionAt:p inTrack:p.track];
 }
 
 - (NSIndexPath *)timelineView:(JFWTimelineView *)tv moveItemAtIndexPath:(NSIndexPath *)p toTrack:(NSInteger)track timeRange:(JFWTimeRange)range {
@@ -315,19 +315,19 @@ static const CGFloat kMarkerLaneHeight = 24;
 
 /// Remove from the source track, update, re-insert sorted into the target track.
 - (NSIndexPath *)applyRange:(JFWTimeRange)range toRegionAt:(NSIndexPath *)p inTrack:(NSInteger)target {
-    DemoTrack *src = _model.tracks[p.jfw_track];
-    DemoRegion *region = src.regions[p.jfw_item];
-    [src.regions removeObjectAtIndex:p.jfw_item];
+    DemoTrack *src = _model.tracks[p.track];
+    DemoRegion *region = src.regions[p.item];
+    [src.regions removeObjectAtIndex:p.item];
     region.range = range;
     NSInteger idx = [_model.tracks[target] insertRegion:region];
-    return [NSIndexPath jfw_indexPathForItem:idx inTrack:target];
+    return [NSIndexPath indexPathForItem:idx inTrack:target];
 }
 
 #pragma mark JFWTimelineViewDelegate
 
 - (JFWTimelineItemView *)timelineView:(JFWTimelineView *)tv viewForItemAtIndexPath:(NSIndexPath *)p {
-    DemoTrack *track = _model.tracks[p.jfw_track];
-    DemoRegion *region = track.regions[p.jfw_item];
+    DemoTrack *track = _model.tracks[p.track];
+    DemoRegion *region = track.regions[p.item];
 
     if (region.range.duration == 0) {   // a point in time: show a marker
         JFWTimelineMarkerView *marker = [tv makeViewWithIdentifier:kMarkerIdentifier];
@@ -354,11 +354,11 @@ static const CGFloat kMarkerLaneHeight = 24;
 - (void)timelineView:(JFWTimelineView *)tv didRequestDeleteItemsAtIndexPaths:(NSArray<NSIndexPath *> *)paths {
     // Delete from the highest index down so earlier indices stay valid.
     NSArray *sorted = [paths sortedArrayUsingComparator:^NSComparisonResult(NSIndexPath *a, NSIndexPath *b) {
-        if (a.jfw_track != b.jfw_track) return a.jfw_track < b.jfw_track ? NSOrderedDescending : NSOrderedAscending;
-        if (a.jfw_item == b.jfw_item) return NSOrderedSame;
-        return a.jfw_item < b.jfw_item ? NSOrderedDescending : NSOrderedAscending;
+        if (a.track != b.track) return a.track < b.track ? NSOrderedDescending : NSOrderedAscending;
+        if (a.item == b.item) return NSOrderedSame;
+        return a.item < b.item ? NSOrderedDescending : NSOrderedAscending;
     }];
-    for (NSIndexPath *p in sorted) [_model.tracks[p.jfw_track].regions removeObjectAtIndex:p.jfw_item];
+    for (NSIndexPath *p in sorted) [_model.tracks[p.track].regions removeObjectAtIndex:p.item];
     [tv deselectAll];
     [tv reloadData];
 }

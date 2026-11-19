@@ -486,7 +486,7 @@ static const CGFloat kScrubSnapPixels = 8;   // how close (in points) the scrub 
 }
 
 - (BOOL)cachedRange:(JFWTimeRange *)outRange forPath:(NSIndexPath *)path {
-    NSInteger t = path.jfw_track, i = path.jfw_item;
+    NSInteger t = path.track, i = path.item;
     if (t < 0 || t >= (NSInteger)_tracks.count) return NO;
     JFWTrackCache *c = _tracks[t];
     if (i < 0 || i >= c->count) return NO;
@@ -501,7 +501,7 @@ static const CGFloat kScrubSnapPixels = 8;   // how close (in points) the scrub 
     if (drag && _dragActive) return [self contentFrameForRange:drag.curRange track:drag.curTrack];
     JFWTimeRange r;
     if (![self cachedRange:&r forPath:path]) return NSZeroRect;
-    return [self contentFrameForRange:r track:path.jfw_track];
+    return [self contentFrameForRange:r track:path.track];
 }
 
 - (NSRect)frameOfItemAtIndexPath:(NSIndexPath *)indexPath {
@@ -594,7 +594,7 @@ static const CGFloat kScrubSnapPixels = 8;   // how close (in points) the scrub 
         c->positionForIndex = n ? calloc((size_t)n, sizeof(NSInteger)) : NULL;
         for (NSInteger i = 0; i < n; i++) {
             JFWTimeRange r = [ds timelineView:self
-                timeRangeForItemAtIndexPath:[NSIndexPath jfw_indexPathForItem:i inTrack:t]];
+                timeRangeForItemAtIndexPath:[NSIndexPath indexPathForItem:i inTrack:t]];
             c->entries[i] = (JFWItemEntry){ i, r.start, JFWTimeRangeEnd(r) };
             c->maxLength = MAX(c->maxLength, r.duration);
             _maxEnd = MAX(_maxEnd, JFWTimeRangeEnd(r));
@@ -683,7 +683,7 @@ static const CGFloat kScrubSnapPixels = 8;   // how close (in points) the scrub 
         }
         for (NSInteger k = lo; k < c->count && c->entries[k].start < t1; k++) {
             if (c->entries[k].end > t0) {
-                [needed addObject:[NSIndexPath jfw_indexPathForItem:c->entries[k].index inTrack:t]];
+                [needed addObject:[NSIndexPath indexPathForItem:c->entries[k].index inTrack:t]];
             }
         }
     }
@@ -785,7 +785,7 @@ static const CGFloat kScrubSnapPixels = 8;   // how close (in points) the scrub 
             if (c->entries[mid].start < lowerStart) lo = mid + 1; else hi = mid;
         }
         for (NSInteger k = lo; k < c->count && c->entries[k].start <= t + threshold; k++) {
-            if (excludeDragged && _dragItems[[NSIndexPath jfw_indexPathForItem:c->entries[k].index inTrack:trackIndex]]) continue;
+            if (excludeDragged && _dragItems[[NSIndexPath indexPathForItem:c->entries[k].index inTrack:trackIndex]]) continue;
             JFWTime ds = fabs(c->entries[k].start - t);
             JFWTime de = fabs(c->entries[k].end - t);
             if (ds <= best) { best = ds; *edge = c->entries[k].start; found = YES; }
@@ -896,7 +896,7 @@ static const CGFloat kScrubSnapPixels = 8;   // how close (in points) the scrub 
     NSMutableSet *all = [NSMutableSet set];
     for (NSInteger t = 0; t < (NSInteger)_tracks.count; t++) {
         for (NSInteger i = 0; i < _tracks[t]->count; i++) {
-            [all addObject:[NSIndexPath jfw_indexPathForItem:i inTrack:t]];
+            [all addObject:[NSIndexPath indexPathForItem:i inTrack:t]];
         }
     }
     [self applySelection:all notify:YES];
@@ -1003,7 +1003,7 @@ static const CGFloat kScrubSnapPixels = 8;   // how close (in points) the scrub 
         JFWDragItem *item = [[JFWDragItem alloc] init];
         item.path = ip;
         item.origRange = item.curRange = r;
-        item.origTrack = item.curTrack = ip.jfw_track;
+        item.origTrack = item.curTrack = ip.track;
         [order addObject:item];
         byPath[ip] = item;
         if ([ip isEqual:path]) _dragAnchor = item;
@@ -1163,10 +1163,10 @@ static const CGFloat kScrubSnapPixels = 8;   // how close (in points) the scrub 
             for (NSUInteger j = 0; j < current.count; j++) {
                 if (j == i) continue;
                 NSIndexPath *q = current[j];
-                NSInteger track = q.jfw_track, idx = q.jfw_item;
-                if (track == old.jfw_track && idx > old.jfw_item) idx--;           // removal
-                if (track == updated.jfw_track && idx >= updated.jfw_item) idx++;   // insertion
-                current[j] = [NSIndexPath jfw_indexPathForItem:idx inTrack:track];
+                NSInteger track = q.track, idx = q.item;
+                if (track == old.track && idx > old.item) idx--;           // removal
+                if (track == updated.track && idx >= updated.item) idx++;   // insertion
+                current[j] = [NSIndexPath indexPathForItem:idx inTrack:track];
             }
             current[i] = updated;
         }

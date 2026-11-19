@@ -33,11 +33,11 @@ NS_INLINE BOOL JFWTimeRangeEqual(JFWTimeRange a, JFWTimeRange b) {
 
 /// Items are addressed by (track, item index), expressed as an NSIndexPath
 /// (section == track, item == item index within the track), like NSTableView
-/// addresses cells by (column,row).
+/// addresses cells by (column,row). `item` is AppKit's own NSIndexPath property; this adds the
+/// track-flavoured names.
 @interface NSIndexPath (JFWTimeline)
-+ (NSIndexPath *)jfw_indexPathForItem:(NSInteger)item inTrack:(NSInteger)track;
-@property (nonatomic, readonly) NSInteger jfw_track;
-@property (nonatomic, readonly) NSInteger jfw_item;
++ (NSIndexPath *)indexPathForItem:(NSInteger)item inTrack:(NSInteger)track;
+@property (nonatomic, readonly) NSInteger track;   // same as section
 @end
 
 /// Grid spacing for a given zoom level. `major` is the distance between labelled
