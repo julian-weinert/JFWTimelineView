@@ -125,7 +125,7 @@ typedef NS_ENUM(NSInteger, JFWDragMode) {
     NSScrollView *_scrollView;
     JFWTimelineContentView *_content;
     JFWTimelineHeaderView *_header;
-    NSView *_playheadLine;   // 1 pt line, topmost subview of the document view
+    CALayer *_playheadLine;   // 1 pt line, a sublayer of the document view, above the item layers
 
     NSMutableArray<JFWTrackCache *> *_tracks;
     CGFloat _totalHeight;
@@ -217,12 +217,13 @@ static const CGFloat kScrubSnapPixels = 8;   // how close (in points) the scrub 
     [self addSubview:_header];
     [self addSubview:_scrollView];
 
-    // The playhead line lives in the document view, so it scrolls with the content; its handle
-    // sits in the header (see -updatePlayheadPosition).
-    _playheadLine = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, 1, 100)];
-    _playheadLine.wantsLayer = YES;
-    _playheadLine.layer.backgroundColor = [NSColor colorWithWhite:1 alpha:0.9].CGColor;
-    [_content addSubview:_playheadLine];
+    // The playhead line is a layer in the document view, so it scrolls with the content; its handle
+    // is a layer in the header (see -updatePlayheadPosition). Moving a layer costs no view work.
+    _content.wantsLayer = YES;
+    _playheadLine = [CALayer layer];
+    _playheadLine.backgroundColor = [NSColor colorWithWhite:1 alpha:0.9].CGColor;
+    _playheadLine.zPosition = 1;   // above the item views' layers
+    [_content.layer addSublayer:_playheadLine];
 
     [[NSNotificationCenter defaultCenter] addObserver:self
                                              selector:@selector(clipViewBoundsDidChange:)
@@ -726,7 +727,7 @@ static const CGFloat kScrubSnapPixels = 8;   // how close (in points) the scrub 
             }
         }
     }
-    [_content addSubview:v positioned:NSWindowBelow relativeTo:_playheadLine];
+    [_content addSubview:v];
 }
 
 #pragma mark Playhead
@@ -746,11 +747,14 @@ static const CGFloat kScrubSnapPixels = 8;   // how close (in points) the scrub 
     [self updatePlayheadPosition];
 }
 
-/// Cheap: moves the line (one layer-backed view in the document) and the handle (one in the header).
+/// Cheap: moves the line (a layer in the document) and the handle (a layer in the ruler) with
+/// implicit animations disabled. No view frame changes, no invalidation, no layout.
 - (void)updatePlayheadPosition {
     CGFloat x = floor(_currentTime * _pixelsPerSecond);   // the line's pixel column, content coordinates
-    NSRect line = NSMakeRect(x, 0, 1, _content.frame.size.height);
-    if (!NSEqualRects(_playheadLine.frame, line)) _playheadLine.frame = line;
+    [CATransaction begin];
+    [CATransaction setDisableActions:YES];
+    _playheadLine.frame = CGRectMake(x, 0, 1, _content.frame.size.height);
+    [CATransaction commit];
     [_header setPlayheadX:x - self.scrollOffsetX];
 }
 
@@ -1032,7 +1036,7 @@ static const CGFloat kScrubSnapPixels = 8;   // how close (in points) the scrub 
         _clickCollapsesSelection = NO;
         for (JFWDragItem *item in _dragOrder) {   // raise dragged regions above the others
             JFWTimelineItemView *v = _visibleViews[item.path];
-            if (v) [_content addSubview:v positioned:NSWindowBelow relativeTo:_playheadLine];   // above other items
+            if (v) [_content addSubview:v positioned:NSWindowAbove relativeTo:nil];   // above other items
         }
     }
 

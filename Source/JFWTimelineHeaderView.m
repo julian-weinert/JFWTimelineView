@@ -4,49 +4,28 @@
 //
 
 #import "JFWTimelineHeaderView.h"
+#import <QuartzCore/QuartzCore.h>
 #import "JFWTimelineView+Internal.h"
 
-/// The playhead handle: a wide shield, 17 pt (the 1 pt line is the centre pixel, 8 pt on each side),
-/// filling the ruler's lower row, with its tip on the ruler's bottom edge.
-@interface JFWPlayheadHandleView : NSView
-@end
-
-@implementation JFWPlayheadHandleView
-static const CGFloat kHandleWidth = 17;
-
-- (BOOL)isFlipped { return YES; }
-
-- (void)drawRect:(NSRect)dirtyRect {
-    const CGFloat r = 3, left = 0.5, right = kHandleWidth - 0.5, mid = (left + right) / 2;
-    const CGFloat top = 0.5, tip = self.bounds.size.height - 1, shoulder = top + (tip - top) * 0.55;
-    NSBezierPath *p = [NSBezierPath bezierPath];
-    [p moveToPoint:NSMakePoint(left + r, top)];
-    [p lineToPoint:NSMakePoint(right - r, top)];
-    [p appendBezierPathWithArcFromPoint:NSMakePoint(right, top) toPoint:NSMakePoint(right, top + r) radius:r];
-    [p lineToPoint:NSMakePoint(right, shoulder)];
-    [p lineToPoint:NSMakePoint(mid, tip)];
-    [p lineToPoint:NSMakePoint(left, shoulder)];
-    [p lineToPoint:NSMakePoint(left, top + r)];
-    [p appendBezierPathWithArcFromPoint:NSMakePoint(left, top) toPoint:NSMakePoint(left + r, top) radius:r];
-    [p closePath];
-    [[NSColor colorWithWhite:0.96 alpha:1] setFill];
-    [p fill];
-    [[NSColor colorWithWhite:0 alpha:0.35] setStroke];
-    p.lineWidth = 1;
-    [p stroke];
-}
-@end
+static const CGFloat kHandleWidth = 17;   // odd: the 1 pt line is the centre pixel, 8 pt on each side
 
 @implementation JFWTimelineHeaderView {
-    JFWPlayheadHandleView *_handle;
-    CGFloat _playheadX;
+    CAShapeLayer *_handle;   // the playhead handle: a wide shield in the ruler's lower row, tip on its bottom edge
+    CGFloat _playheadX;      // x of the playhead's pixel column, header coordinates
+    CGFloat _handleHeight;   // height and orientation the handle's path was built for
+    BOOL _handleFlipped;
 }
 
 - (instancetype)initWithFrame:(NSRect)frameRect {
     self = [super initWithFrame:frameRect];
     if (self) {
-        _handle = [[JFWPlayheadHandleView alloc] initWithFrame:NSMakeRect(0, 0, kHandleWidth, 10)];
-        [self addSubview:_handle];
+        self.wantsLayer = YES;
+        _handle = [CAShapeLayer layer];
+        _handle.fillColor = [NSColor colorWithWhite:0.96 alpha:1].CGColor;
+        _handle.strokeColor = [NSColor colorWithWhite:0 alpha:0.35].CGColor;
+        _handle.lineWidth = 1;
+        _handle.zPosition = 1;
+        [self.layer addSublayer:_handle];
     }
     return self;
 }
@@ -60,11 +39,48 @@ static const CGFloat kHandleWidth = 17;
     [self layoutHandle];
 }
 
+/// Whether the header layer's y axis runs downward on screen. For a flipped view it normally matches
+/// the view's coordinates, but `geometryFlipped` alone doesn't say (the window's root layer is
+/// flipped), so ask Core Animation where layer points land relative to the root layer.
+- (BOOL)layerYRunsDown {
+    CALayer *root = self.window.contentView.layer;
+    if (!root) return YES;
+    CGPoint a = [self.layer convertPoint:CGPointZero toLayer:root];
+    CGPoint b = [self.layer convertPoint:CGPointMake(0, 10) toLayer:root];
+    return (b.y > a.y) == root.geometryFlipped;
+}
+
+/// Positions the handle layer (no animations) and rebuilds its path when the ruler's height or the
+/// layer's orientation changed. The ruler's lower row is the handle's slot.
 - (void)layoutHandle {
-    CGFloat rowH = JFWRulerLabelRowHeight(self.bounds.size.height);
-    NSRect f = NSMakeRect(_playheadX - (kHandleWidth - 1) / 2, rowH, kHandleWidth, self.bounds.size.height - rowH);
-    _handle.hidden = f.origin.x > self.bounds.size.width || NSMaxX(f) < 0;
-    if (!NSEqualRects(_handle.frame, f)) _handle.frame = f;
+    const CGFloat rowH = JFWRulerLabelRowHeight(self.bounds.size.height);
+    const CGFloat h = self.bounds.size.height - rowH;
+    const BOOL flipped = [self layerYRunsDown];   // YES: layer y = 0 is the top of the header
+    [CATransaction begin];
+    [CATransaction setDisableActions:YES];
+    _handle.frame = CGRectMake(_playheadX - (kHandleWidth - 1) / 2, flipped ? rowH : 0, kHandleWidth, h);
+    _handle.hidden = _handle.frame.origin.x > self.bounds.size.width || CGRectGetMaxX(_handle.frame) < 0;
+    if (h != _handleHeight || flipped != _handleFlipped) {
+        _handleHeight = h;
+        _handleFlipped = flipped;
+        const CGFloat r = 3, left = 0.5, right = kHandleWidth - 0.5, mid = (left + right) / 2;
+        // y runs down or up depending on the layer; "top" touches the ruler divider.
+        const CGFloat top = flipped ? 0.5 : h - 0.5, tip = flipped ? h - 1 : 1;
+        const CGFloat shoulder = top + (tip - top) * 0.55, dir = flipped ? 1 : -1;
+        CGMutablePathRef path = CGPathCreateMutable();
+        CGPathMoveToPoint(path, NULL, left + r, top);
+        CGPathAddLineToPoint(path, NULL, right - r, top);
+        CGPathAddArcToPoint(path, NULL, right, top, right, top + dir * r, r);
+        CGPathAddLineToPoint(path, NULL, right, shoulder);
+        CGPathAddLineToPoint(path, NULL, mid, tip);
+        CGPathAddLineToPoint(path, NULL, left, shoulder);
+        CGPathAddLineToPoint(path, NULL, left, top + dir * r);
+        CGPathAddArcToPoint(path, NULL, left, top, left + r, top, r);
+        CGPathCloseSubpath(path);
+        _handle.path = path;
+        CGPathRelease(path);
+    }
+    [CATransaction commit];
 }
 
 - (BOOL)isFlipped { return YES; }
