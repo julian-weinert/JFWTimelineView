@@ -243,10 +243,6 @@ static const CGFloat kScrubSnapPixels = 8;   // how close (in points) the scrub 
     [self layoutManually];
 }
 
-- (void)dealloc {
-    [[NSNotificationCenter defaultCenter] removeObserver:self];
-}
-
 - (BOOL)isFlipped { return YES; }
 
 #pragma mark Layout
