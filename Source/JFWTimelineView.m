@@ -77,6 +77,8 @@ typedef NS_ENUM(NSInteger, JFWDragMode) {
 @property (nonatomic, assign) NSInteger band;
 /// Overlay layers, above the item layers: the playhead line, and the end marker's line and dimmed area.
 @property (nonatomic, readonly) CALayer *playheadLine, *endLine, *endShade;
+/// The rubber band of a drag selection (each band's content shows the part of the rectangle inside it).
+@property (nonatomic, readonly) CALayer *marqueeLayer;
 @end
 
 // Methods of JFWTimelineView used by the content view; implemented below.
@@ -113,6 +115,13 @@ typedef NS_ENUM(NSInteger, JFWDragMode) {
         _endLine.backgroundColor = [NSColor colorWithWhite:0.75 alpha:0.9].CGColor;
         _endLine.zPosition = 0.6;
         _endLine.hidden = YES;
+        _marqueeLayer = [CALayer layer];
+        _marqueeLayer.backgroundColor = [NSColor.controlAccentColor colorWithAlphaComponent:0.15].CGColor;
+        _marqueeLayer.borderColor = [NSColor.controlAccentColor colorWithAlphaComponent:0.9].CGColor;
+        _marqueeLayer.borderWidth = 1;
+        _marqueeLayer.zPosition = 2;   // above the playhead
+        _marqueeLayer.hidden = YES;
+        [self.layer addSublayer:_marqueeLayer];
         [self.layer addSublayer:_playheadLine];
         [self.layer addSublayer:_endShade];
         [self.layer addSublayer:_endLine];
@@ -240,6 +249,10 @@ typedef NS_ENUM(NSInteger, JFWDragMode) {
     NSArray<JFWDragItem *> *_dragOrder;
     JFWDragItem *_dragAnchor;
     NSPoint _dragStart;
+    // Drag selection (a press on empty space): armed on mouse down, active after a few points of movement.
+    BOOL _marqueeArmed, _marqueeActive, _marqueeToggle;
+    NSPoint _marqueeAnchor;                 // in _dragContent's coordinates, so it scrolls with the content
+    NSSet<NSIndexPath *> *_marqueeBase;     // the selection the rubber band adds to (toggles) with Command / Shift
     BOOL _dragActive;
     BOOL _clickCollapsesSelection;
 
@@ -1585,6 +1598,10 @@ static const CGFloat kHeaderEdgeGrabWidth = 4;   // right edge of the column: dr
 
     if (!hit) {
         if (!toggle) [self applySelection:[NSSet set] notify:YES];
+        _marqueeArmed = YES;
+        _marqueeToggle = toggle;
+        _marqueeAnchor = p;
+        _marqueeBase = [_selection copy];
         return;
     }
 
@@ -1649,7 +1666,72 @@ static const CGFloat kHeaderEdgeGrabWidth = 4;   // right edge of the column: dr
     return round(t / step) * step;
 }
 
+/// Paths of the items intersecting `rect` (in _dragContent's coordinates), over all three bands. Only the part
+/// of the scrolling band that is not covered by a pinned strip counts.
+- (NSSet<NSIndexPath *> *)pathsInMarqueeRect:(NSRect)rect {
+    NSMutableSet *paths = [NSMutableSet set];
+    const NSEdgeInsets insets = _scrollView.contentInsets;
+    const NSRect clip = _scrollView.contentView.bounds;
+    for (NSInteger band = 0; band < 3; band++) {
+        JFWTimelineContentView *c = [self contentViewForBand:band];
+        if (!c) continue;
+        NSRect r = [c convertRect:rect fromView:_dragContent];
+        if (band == 1) r = NSIntersectionRect(r, NSMakeRect(clip.origin.x, clip.origin.y + insets.top, clip.size.width, clip.size.height - insets.top - insets.bottom));
+        else r = NSIntersectionRect(r, c.bounds);
+        if (NSIsEmptyRect(r)) continue;
+        const JFWTime margin = kMinimumItemWidth / 2 / _pixelsPerSecond;
+        const JFWTime t0 = NSMinX(r) / _pixelsPerSecond - margin, t1 = NSMaxX(r) / _pixelsPerSecond + margin;
+        [self enumerateTracksInBand:band fromY:NSMinY(r) toY:NSMaxY(r) usingBlock:^(NSInteger t, JFWTrackCache *tc) {
+            for (NSInteger k = 0; k < tc->count; k++) {   // sorted by start: stop at the first one past the rectangle
+                const JFWItemEntry e = tc->entries[k];
+                if (e.start >= t1) break;
+                if (e.end <= t0) continue;
+                const NSRect f = [self contentFrameForRange:JFWTimeRangeMake(e.start, e.end - e.start) track:t];
+                if (NSMaxX(f) > NSMinX(r) && NSMinX(f) < NSMaxX(r) && NSMaxY(f) > NSMinY(r) && NSMinY(f) < NSMaxY(r)) {
+                    [paths addObject:[NSIndexPath indexPathForItem:e.index inTrack:t]];
+                }
+            }
+        }];
+    }
+    return paths;
+}
+
+- (void)showMarqueeRect:(NSRect)rect {   // NSZeroRect hides it
+    [CATransaction begin];
+    [CATransaction setDisableActions:YES];
+    for (JFWTimelineContentView *c in [self bandContents]) {
+        c.marqueeLayer.hidden = NSIsEmptyRect(rect);
+        if (!NSIsEmptyRect(rect)) c.marqueeLayer.frame = NSRectToCGRect([c convertRect:rect fromView:_dragContent]);
+    }
+    [CATransaction commit];
+}
+
+- (void)marqueeDragged:(NSEvent *)event {
+    [_content autoscroll:event];
+    const NSPoint p = [_dragContent convertPoint:event.locationInWindow fromView:nil];
+    if (!_marqueeActive && fabs(p.x - _marqueeAnchor.x) < 3 && fabs(p.y - _marqueeAnchor.y) < 3) return;
+    _marqueeActive = YES;
+    const NSRect rect = NSMakeRect(MIN(p.x, _marqueeAnchor.x), MIN(p.y, _marqueeAnchor.y),
+                                   fabs(p.x - _marqueeAnchor.x), fabs(p.y - _marqueeAnchor.y));
+    NSSet<NSIndexPath *> *inside = [self pathsInMarqueeRect:rect];
+    NSMutableSet *result = [_marqueeBase mutableCopy];
+    if (_marqueeToggle) {   // Command / Shift: items inside the band flip, like a click
+        for (NSIndexPath *ip in inside) { if ([result containsObject:ip]) [result removeObject:ip]; else [result addObject:ip]; }
+    } else {
+        result = [inside mutableCopy];
+    }
+    [self applySelection:result notify:YES];
+    [self showMarqueeRect:rect];
+}
+
+- (void)endMarquee {
+    if (_marqueeActive) [self showMarqueeRect:NSZeroRect];
+    _marqueeArmed = _marqueeActive = NO;
+    _marqueeBase = nil;
+}
+
 - (void)contentMouseDragged:(NSEvent *)event {
+    if (_marqueeArmed) { [self marqueeDragged:event]; return; }
     if (_dragMode == JFWDragModeNone || !_dragAnchor) return;
 
     [_content autoscroll:event];   // only the scrolling band's content can scroll; pinned strips just follow x
@@ -1750,6 +1832,7 @@ static const CGFloat kHeaderEdgeGrabWidth = 4;   // right edge of the column: dr
 }
 
 - (void)contentMouseUp:(NSEvent *)event {
+    if (_marqueeArmed) { [self endMarquee]; return; }
     if (_dragMode == JFWDragModeNone) return;
     if (_dragActive) {
         [self commitDrag];
@@ -1813,6 +1896,7 @@ static const CGFloat kHeaderEdgeGrabWidth = 4;   // right edge of the column: dr
 }
 
 - (void)cancelDragState {
+    [self endMarquee];
     BOOL wasActive = _dragActive;
     for (JFWDragItem *item in _dragOrder) {   // dragged items were raised; put them back in z-order
         JFWTimelineItemView *v = _visibleViews[item.path];
