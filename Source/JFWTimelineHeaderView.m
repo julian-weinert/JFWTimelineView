@@ -56,8 +56,7 @@ static const CGFloat kHandleWidth = 17;
     [self layoutHandle];
 }
 
-- (void)setFrameSize:(NSSize)newSize {
-    [super setFrameSize:newSize];
+- (void)resizeSubviewsWithOldSize:(NSSize)oldSize {
     [self layoutHandle];
 }
 

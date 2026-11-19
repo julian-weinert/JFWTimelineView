@@ -202,7 +202,6 @@ static const CGFloat kScrubSnapPixels = 8;   // how close (in points) the scrub 
     _selection = [NSMutableSet set];
 
     self.appearance = [NSAppearance appearanceNamed:NSAppearanceNameDarkAqua];
-    self.autoresizesSubviews = NO;
     self.wantsLayer = YES;
     // Clip to our own frame. Without it AppKit's backing content layer of this view was observed
     // painting over a sibling above it (the demo's transport bar). clipsToBounds does this on 14+.
@@ -247,9 +246,9 @@ static const CGFloat kScrubSnapPixels = 8;   // how close (in points) the scrub 
 
 #pragma mark Layout
 
-/// Subviews are laid out by hand (autoresizesSubviews is off), on every size change.
-- (void)setFrameSize:(NSSize)newSize {
-    [super setFrameSize:newSize];
+/// The subviews (header, scroll view) are laid out by hand whenever our size changes. They have
+/// no autoresizing masks, so the default autoresizing leaves them alone.
+- (void)resizeSubviewsWithOldSize:(NSSize)oldSize {
     if (_scrollView) [self layoutManually];
 }
 
