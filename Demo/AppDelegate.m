@@ -149,7 +149,7 @@ static const CGFloat kMarkerLaneHeight = 24;
     // the bottom edge); the divider can be dragged to resize the timeline vertically.
     const CGFloat barHeight = 36;
     const CGFloat trackHeight = 76;
-    const CGFloat timelineHeight = 40 + kMarkerLaneHeight + 3 * trackHeight;
+    const CGFloat timelineHeight = 40 + kMarkerLaneHeight + 3 * trackHeight + 40;
     const CGFloat bottomHeight = barHeight + timelineHeight;
 
     NSSplitView *split = [[NSSplitView alloc] initWithFrame:[_window.contentView bounds]];
@@ -365,6 +365,10 @@ static const CGFloat kMarkerLaneHeight = 24;
 - (CGFloat)timelineView:(JFWTimelineView *)tv heightOfTrack:(NSInteger)track {
     return _model.tracks[track].height;
 }
+
+// Pinned tracks: the marker lane stays at the top, the master track at the bottom.
+- (BOOL)timelineView:(JFWTimelineView *)tv trackFloats:(NSInteger)track { return _model.tracks[track].isMarkerLane; }
+- (BOOL)timelineView:(JFWTimelineView *)tv trackSinks:(NSInteger)track { return _model.tracks[track].sinks; }
 
 // Height resizing is the client's job: the timeline reports where the user drags, the model decides.
 - (BOOL)timelineView:(JFWTimelineView *)tv canChangeHeightOfTrack:(NSInteger)track {
