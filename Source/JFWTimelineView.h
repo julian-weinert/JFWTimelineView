@@ -107,6 +107,16 @@ NS_ASSUME_NONNULL_BEGIN
 /// are treated as 1.
 - (CGFloat)timelineView:(JFWTimelineView *)timelineView heightOfTrack:(NSInteger)track;
 
+/// Floating and sinking tracks. A track that floats is pinned to the top of the track area, one that
+/// sinks to the bottom, both outside the scrolling area: the scrollable area shrinks by their heights and
+/// they stay put while the other tracks scroll vertically (they still follow the horizontal scroll and
+/// zoom). Floating tracks are shown in track order above the scrolling ones, sinking tracks in track order
+/// below them; track indices (and index paths) are unchanged, so the display order is no longer the index
+/// order. If a track does both, it floats. Not implemented means NO. Re-read on -reloadData. If the pinned
+/// tracks together are taller than the view, the scrolling area shrinks to nothing and they are clipped.
+- (BOOL)timelineView:(JFWTimelineView *)timelineView trackFloats:(NSInteger)track;
+- (BOOL)timelineView:(JFWTimelineView *)timelineView trackSinks:(NSInteger)track;
+
 /// Track height resizing is entirely up to the client. If this returns YES, the bottom edge of the
 /// track's header shows a resize cursor and can be dragged. Not implemented means NO.
 - (BOOL)timelineView:(JFWTimelineView *)timelineView canChangeHeightOfTrack:(NSInteger)track;

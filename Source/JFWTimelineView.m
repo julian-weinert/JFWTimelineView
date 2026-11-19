@@ -25,7 +25,8 @@ typedef struct {
     NSInteger *positionForIndex;   // item index -> position in `entries`
     NSInteger count;
     JFWTime maxLength;             // longest item (bounds the visible-range scan)
-    CGFloat y;
+    NSInteger band;                // 0 floating (top strip), 1 scrolling, 2 sinking (bottom strip)
+    CGFloat y;                     // within its band
     CGFloat height;
 }
 @end
@@ -189,8 +190,11 @@ typedef NS_ENUM(NSInteger, JFWDragMode) {
     JFWTime _endMarkerTime;
     BOOL _endMarkerDragging;  // while the handle is dragged the extent may grow but not shrink
 
-    NSMutableArray<JFWTrackCache *> *_tracks;
-    CGFloat _totalHeight;
+    NSMutableArray<JFWTrackCache *> *_tracks;     // indexed by the data source's track index
+    NSArray<NSArray<NSNumber *> *> *_bandTracks;  // per band (floating, scrolling, sinking): track indices in display order
+    NSArray<NSNumber *> *_displayOrder;           // all track indices in display order: floating, scrolling, sinking
+    CGFloat _bandHeight[3];                       // total height of each band's tracks
+    CGFloat _totalHeight;                         // the scrolling band's height
     JFWTime _maxEnd;
 
     NSMutableDictionary<NSIndexPath *, JFWTimelineItemView *> *_visibleViews;
@@ -631,17 +635,19 @@ static const CGFloat kEndMarkerMargin = 48;   // how far the scrollable area rea
 - (CGFloat)xForTime:(JFWTime)time { return time * _pixelsPerSecond; }
 - (JFWTime)timeForX:(CGFloat)x { return x / _pixelsPerSecond; }
 
-/// Index of the track containing content-space y (clamped); -1 if there are no tracks.
-- (NSInteger)trackIndexAtY:(CGFloat)y {
-    NSInteger n = (NSInteger)_tracks.count;
+/// Index of the track of `band` containing band-space y (clamped to the band's first and last track); -1 if
+/// the band has no tracks.
+- (NSInteger)trackIndexAtY:(CGFloat)y inBand:(NSInteger)band {
+    NSArray<NSNumber *> *tracks = _bandTracks[band];
+    const NSInteger n = (NSInteger)tracks.count;
     if (n == 0) return -1;
-    if (y <= 0) return 0;
+    if (y <= 0) return tracks[0].integerValue;
     NSInteger lo = 0, hi = n - 1;
     while (lo < hi) {
         NSInteger mid = (lo + hi + 1) / 2;
-        if (_tracks[mid]->y <= y) lo = mid; else hi = mid - 1;
+        if (_tracks[tracks[mid].integerValue]->y <= y) lo = mid; else hi = mid - 1;
     }
-    return lo;
+    return tracks[lo].integerValue;
 }
 
 /// Frame of an item: its time range, widened symmetrically to kMinimumItemWidth when narrower, so
@@ -806,7 +812,6 @@ static const NSUInteger kMinimumPoolSize = 48;
     [_tracks removeAllObjects];
     _maxEnd = 0;
     id<JFWTimelineViewDataSource> ds = _dataSource;
-    CGFloat y = 0;
     NSInteger nTracks = ds ? [ds numberOfTracksInTimelineView:self] : 0;
 
     for (NSInteger t = 0; t < nTracks; t++) {
@@ -826,12 +831,42 @@ static const NSUInteger kMinimumPoolSize = 48;
             qsort(c->entries, (size_t)n, sizeof(JFWItemEntry), JFWEntryCompare);
             for (NSInteger k = 0; k < n; k++) c->positionForIndex[c->entries[k].index] = k;
         }
-        c->y = y;
-        c->height = [self heightOfTrack:t];
-        y += c->height;
         [_tracks addObject:c];
     }
-    _totalHeight = y;
+    [self assignBands];
+}
+
+/// Sorts the tracks into the floating, scrolling and sinking bands (asking the delegate) and lays them out.
+- (void)assignBands {
+    id<JFWTimelineViewDelegate> del = _delegate;
+    const BOOL asksFloat = [del respondsToSelector:@selector(timelineView:trackFloats:)];
+    const BOOL asksSink = [del respondsToSelector:@selector(timelineView:trackSinks:)];
+    NSMutableArray<NSNumber *> *bands[3] = { [NSMutableArray array], [NSMutableArray array], [NSMutableArray array] };
+    for (NSInteger t = 0; t < (NSInteger)_tracks.count; t++) {
+        NSInteger band = 1;
+        if (asksFloat && [del timelineView:self trackFloats:t]) band = 0;
+        else if (asksSink && [del timelineView:self trackSinks:t]) band = 2;
+        _tracks[t]->band = band;
+        [bands[band] addObject:@(t)];
+    }
+    _bandTracks = @[ bands[0], bands[1], bands[2] ];
+    _displayOrder = [[bands[0] arrayByAddingObjectsFromArray:bands[1]] arrayByAddingObjectsFromArray:bands[2]];
+    [self layoutTrackHeights];
+}
+
+/// Asks for every track's height and stacks the tracks within their bands.
+- (void)layoutTrackHeights {
+    for (NSInteger band = 0; band < 3; band++) {
+        CGFloat y = 0;
+        for (NSNumber *t in _bandTracks[band]) {
+            JFWTrackCache *c = _tracks[t.integerValue];
+            c->y = y;
+            c->height = [self heightOfTrack:t.integerValue];
+            y += c->height;
+        }
+        _bandHeight[band] = y;
+    }
+    _totalHeight = _bandHeight[1];
 }
 
 /// The delegate's height for a track (or the default), never below 1 pt.
@@ -843,14 +878,7 @@ static const NSUInteger kMinimumPoolSize = 48;
 }
 
 - (void)noteHeightOfTracksChanged {
-    CGFloat y = 0;
-    for (NSInteger t = 0; t < (NSInteger)_tracks.count; t++) {
-        JFWTrackCache *c = _tracks[t];
-        c->y = y;
-        c->height = [self heightOfTrack:t];
-        y += c->height;
-    }
-    _totalHeight = y;
+    [self layoutTrackHeights];
     [self updateContentSize];
     [self layoutHeaderColumn];
     _content.needsDisplay = YES;
@@ -990,8 +1018,8 @@ static const NSUInteger kMinimumPoolSize = 48;
     }
 
     NSRect vis = _scrollView.contentView.bounds;
-    NSInteger firstTrack = [self trackIndexAtY:vis.origin.y];
-    NSInteger lastTrack = [self trackIndexAtY:NSMaxY(vis)];
+    NSInteger firstTrack = [self trackIndexAtY:vis.origin.y inBand:1];
+    NSInteger lastTrack = [self trackIndexAtY:NSMaxY(vis) inBand:1];
     // Widen the window by half the minimum item width: a narrow item just outside it still reaches in.
     const JFWTime margin = kMinimumItemWidth / 2 / _pixelsPerSecond;
     JFWTime t0 = vis.origin.x / _pixelsPerSecond - margin;
@@ -1071,7 +1099,7 @@ static const CGFloat kHeaderEdgeGrabWidth = 4;   // right edge of the column: dr
     }
     const NSRect vis = _scrollView.contentView.bounds;
     NSMutableSet<NSNumber *> *needed = [NSMutableSet set];
-    for (NSInteger t = [self trackIndexAtY:vis.origin.y]; t <= [self trackIndexAtY:NSMaxY(vis)]; t++) {
+    for (NSInteger t = [self trackIndexAtY:vis.origin.y inBand:1]; t <= [self trackIndexAtY:NSMaxY(vis) inBand:1]; t++) {
         JFWTrackCache *c = _tracks[t];
         if (c->y >= NSMaxY(vis) || c->y + c->height <= vis.origin.y) continue;
         [needed addObject:@(t)];
@@ -1291,8 +1319,8 @@ static const CGFloat kHeaderEdgeGrabWidth = 4;   // right edge of the column: dr
     // Track lanes
     NSInteger n = (NSInteger)_tracks.count;
     if (n) {
-        NSInteger first = [self trackIndexAtY:dirty.origin.y];
-        NSInteger last = [self trackIndexAtY:NSMaxY(dirty)];
+        NSInteger first = [self trackIndexAtY:dirty.origin.y inBand:1];
+        NSInteger last = [self trackIndexAtY:NSMaxY(dirty) inBand:1];
         for (NSInteger t = first; t <= last; t++) {
             JFWTrackCache *c = _tracks[t];
             NSRect lane = NSMakeRect(dirty.origin.x, c->y, dirty.size.width, c->height);
@@ -1526,7 +1554,7 @@ static const CGFloat kHeaderEdgeGrabWidth = 4;   // right edge of the column: dr
             NSInteger trackDelta = 0;
             if ([self canMoveAcrossTracks]) {
                 const NSInteger last = (NSInteger)_tracks.count - 1;
-                const NSInteger raw = [self trackIndexAtY:p.y] - [self trackIndexAtY:_dragStart.y];
+                const NSInteger raw = [self trackIndexAtY:p.y inBand:1] - [self trackIndexAtY:_dragStart.y inBand:1];
                 NSInteger lo = NSIntegerMax, hi = NSIntegerMin;
                 if (raw != 0) {
                     for (JFWDragItem *it in _dragOrder) {
