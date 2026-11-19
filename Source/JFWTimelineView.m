@@ -14,6 +14,7 @@ typedef struct {
     NSInteger index;   // item index as known to the data source
     JFWTime start;
     JFWTime end;
+    BOOL fixedTrack;   // the item's view disallows track changes (learned when the view is first shown)
 } JFWItemEntry;
 
 /// Per-track cache of item time ranges, sorted by start time. Only numbers are cached,
@@ -59,6 +60,7 @@ typedef NS_ENUM(NSInteger, JFWDragMode) {
 @property (nonatomic) NSInteger origTrack;
 @property (nonatomic) JFWTimeRange curRange;
 @property (nonatomic) NSInteger curTrack;
+@property (nonatomic) BOOL fixedTrack;   // keeps its track while the rest of the selection changes tracks
 @end
 @implementation JFWDragItem
 @end
@@ -480,6 +482,22 @@ static const CGFloat kScrubSnapPixels = 8;   // how close (in points) the scrub 
     return NSMakeRect(x0, c->y + kItemVerticalInset, x1 - x0, MAX(c->height - 2 * kItemVerticalInset, 1));
 }
 
+/// Whether the item must keep its track when dragged (its view says so). The answer is taken from the
+/// visible view; for an item that is not on screen, from what its view said the last time it was shown.
+- (BOOL)fixedTrackForPath:(NSIndexPath *)path {
+    JFWTimelineItemView *v = _visibleViews[path];
+    if (v) return !v.allowsTrackChange;
+    NSInteger t = path.track, i = path.item;
+    if (t < 0 || t >= (NSInteger)_tracks.count || i < 0 || i >= _tracks[t]->count) return NO;
+    return _tracks[t]->entries[_tracks[t]->positionForIndex[i]].fixedTrack;
+}
+
+- (void)setFixedTrack:(BOOL)fixed forPath:(NSIndexPath *)path {
+    NSInteger t = path.track, i = path.item;
+    if (t < 0 || t >= (NSInteger)_tracks.count || i < 0 || i >= _tracks[t]->count) return;
+    _tracks[t]->entries[_tracks[t]->positionForIndex[i]].fixedTrack = fixed;
+}
+
 - (BOOL)cachedRange:(JFWTimeRange *)outRange forPath:(NSIndexPath *)path {
     NSInteger t = path.track, i = path.item;
     if (t < 0 || t >= (NSInteger)_tracks.count) return NO;
@@ -590,7 +608,7 @@ static const CGFloat kScrubSnapPixels = 8;   // how close (in points) the scrub 
         for (NSInteger i = 0; i < n; i++) {
             JFWTimeRange r = [ds timelineView:self
                 timeRangeForItemAtIndexPath:[NSIndexPath indexPathForItem:i inTrack:t]];
-            c->entries[i] = (JFWItemEntry){ i, r.start, JFWTimeRangeEnd(r) };
+            c->entries[i] = (JFWItemEntry){ i, r.start, JFWTimeRangeEnd(r), NO };
             c->maxLength = MAX(c->maxLength, r.duration);
             _maxEnd = MAX(_maxEnd, JFWTimeRangeEnd(r));
         }
@@ -703,6 +721,7 @@ static const CGFloat kScrubSnapPixels = 8;   // how close (in points) the scrub 
         if (!v) continue;
         v.hidden = NO;
         v.indexPath = p;
+        [self setFixedTrack:!v.allowsTrackChange forPath:p];
         v.selected = [_selection containsObject:p];
         if (v.superview != _content) [self insertItemView:v];
         _visibleViews[p] = v;
@@ -994,6 +1013,7 @@ static const CGFloat kScrubSnapPixels = 8;   // how close (in points) the scrub 
         item.path = ip;
         item.origRange = item.curRange = r;
         item.origTrack = item.curTrack = ip.track;
+        item.fixedTrack = [self fixedTrackForPath:ip];
         [order addObject:item];
         byPath[ip] = item;
         if ([ip isEqual:path]) _dragAnchor = item;
@@ -1049,9 +1069,10 @@ static const CGFloat kScrubSnapPixels = 8;   // how close (in points) the scrub 
     switch (_dragMode) {
         case JFWDragModeMove: {
             JFWTime minStart = INFINITY;
-            NSInteger minTrack = NSIntegerMax, maxTrack = NSIntegerMin;
+            NSInteger minTrack = NSIntegerMax, maxTrack = NSIntegerMin;   // over the items that may change track
             for (JFWDragItem *it in _dragOrder) {
                 minStart = MIN(minStart, it.origRange.start);
+                if (it.fixedTrack) continue;
                 minTrack = MIN(minTrack, it.origTrack);
                 maxTrack = MAX(maxTrack, it.origTrack);
             }
@@ -1071,7 +1092,7 @@ static const CGFloat kScrubSnapPixels = 8;   // how close (in points) the scrub 
             delta = MAX(delta, -minStart);
 
             NSInteger trackDelta = 0;
-            if ([self canMoveAcrossTracks]) {
+            if ([self canMoveAcrossTracks] && minTrack <= maxTrack) {
                 NSInteger now = [self trackIndexAtY:p.y];
                 NSInteger start = [self trackIndexAtY:_dragStart.y];
                 trackDelta = now - start;
@@ -1080,7 +1101,7 @@ static const CGFloat kScrubSnapPixels = 8;   // how close (in points) the scrub 
             }
             for (JFWDragItem *it in _dragOrder) {
                 it.curRange = JFWTimeRangeMake(it.origRange.start + delta, it.origRange.duration);
-                it.curTrack = it.origTrack + trackDelta;
+                it.curTrack = it.fixedTrack ? it.origTrack : it.origTrack + trackDelta;
             }
             break;
         }

@@ -15,6 +15,8 @@ static const CGFloat kMarkerSize = 13;   // keeps the outline inside the 14 pt m
     return self;
 }
 
+- (BOOL)allowsTrackChange { return NO; }
+
 - (void)setColor:(NSColor *)color {
     if ([_color isEqual:color]) return;
     _color = color;

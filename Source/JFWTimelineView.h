@@ -50,7 +50,8 @@ NS_ASSUME_NONNULL_BEGIN
                       setTimeRange:(JFWTimeRange)timeRange
               forItemAtIndexPath:(NSIndexPath *)indexPath;
 
-/// Item was dragged onto another track (and possibly also in time).
+/// Item was dragged onto another track (and possibly also in time). Items whose view returns NO
+/// from -allowsTrackChange (markers by default) are never moved to another track.
 - (nullable NSIndexPath *)timelineView:(JFWTimelineView *)timelineView
                moveItemAtIndexPath:(NSIndexPath *)indexPath
                              toTrack:(NSInteger)track

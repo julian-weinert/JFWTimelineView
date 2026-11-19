@@ -15,6 +15,7 @@
 - (BOOL)acceptsFirstMouse:(NSEvent *)event { return YES; }
 
 - (BOOL)isResizable { return NO; }
+- (BOOL)allowsTrackChange { return YES; }
 
 - (void)setSelected:(BOOL)selected {
     if (_selected == selected) return;
