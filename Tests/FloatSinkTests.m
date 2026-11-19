@@ -87,16 +87,15 @@
     [self setUpTracks:10 floats:@[ @3 ] sinks:@[]];
     _timeline.pixelsPerSecond = 400;   // content wider than the viewport
     NSClipView *clip = _timeline.scrollView.contentView;
+    NSView *strip = [self superOfTrack:3];
+    NSView *scrolling = [self superOfTrack:1];
+    NSPoint s0 = [strip convertPoint:NSZeroPoint toView:nil], d0 = [scrolling convertPoint:NSZeroPoint toView:nil];
     [clip scrollToPoint:NSMakePoint(100, 80)];
     [_timeline.scrollView reflectScrolledClipView:clip];
-    NSView *top = [self superOfTrack:3];
-    NSRect r = [top convertRect:top.bounds toView:_timeline];
-    CHECK(fabs(NSMinY(r) - fabs(NSMinY([_timeline convertRect:_timeline.scrollView.frame toView:_timeline]))) < 100, "strip stays put vertically");
-    NSPoint a = [top convertPoint:NSMakePoint(0, 0) toView:nil];
-    [clip scrollToPoint:NSMakePoint(100, 200)];
-    [_timeline.scrollView reflectScrolledClipView:clip];
-    NSPoint b = [top convertPoint:NSMakePoint(0, 0) toView:nil];
-    CHECK(a.y == b.y, "vertical scroll does not move the strip (%.1f vs %.1f)", a.y, b.y);
+    NSPoint s1 = [strip convertPoint:NSZeroPoint toView:nil], d1 = [scrolling convertPoint:NSZeroPoint toView:nil];
+    CHECK(s1.x == d1.x && s0.x - s1.x == 100, "the strip follows horizontal scroll with the document (%.1f vs %.1f)", s1.x, d1.x);
+    CHECK(s1.y == s0.y, "but not vertical scroll (%.1f vs %.1f)", s0.y, s1.y);
+    CHECK(d1.y != d0.y, "while the scrolling band moves (%.1f vs %.1f)", d0.y, d1.y);
 }
 
 - (void)testHeadersOfPinnedTracksSitInPinnedStrips {
@@ -132,5 +131,57 @@
     _ds.movedTo = -1;
     JFWDrag(strip, _window, from, NSMakePoint(from.x, from.y - 300), 0);   // far up: into the scrolling area
     CHECK(_ds.movedTo == -1 || _ds.movedTo == 3, "a pinned track never leaves its strip, got %ld", (long)_ds.movedTo);
+}
+
+/// The scrolling header (and its item) must line up at every scroll offset, the pinned ones never move.
+- (void)testHeadersStayAlignedWhileScrollingVertically {
+    [self setUpTracks:12 floats:@[ @3 ] sinks:@[ @0 ]];   // 10 scrolling tracks of 50 = 500 in a 260 - 100 viewport
+    NSScrollView *hs = [_timeline valueForKey:@"headerScroll"];
+    NSClipView *clip = _timeline.scrollView.contentView;
+    NSView *top = nil;
+    for (double y = -50; y <= 500 - 160; y += 170) {   // at rest, middle, and the maximum offset
+        [clip scrollToPoint:NSMakePoint(0, y)];
+        [_timeline.scrollView reflectScrolledClipView:clip];
+        NSMutableDictionary<NSNumber *, NSView *> *byTrack = [NSMutableDictionary dictionary];
+        for (NSView *v in [[_timeline valueForKey:@"visibleHeaders"] allValues]) byTrack[@([(JFWTimelineTrackHeaderView *)v track])] = v;
+        for (NSNumber *k in byTrack) {
+            NSView *h = byTrack[k], *item = [_timeline viewForItemAtIndexPath:[NSIndexPath indexPathForItem:0 inTrack:k.integerValue]];
+            if (!item) continue;
+            double hy = [h convertPoint:NSZeroPoint toView:_timeline].y, iy = [item convertPoint:NSZeroPoint toView:_timeline].y - 2;
+            CHECK(fabs(hy - iy) < 0.5, "offset %.0f: header of track %@ at %.1f, its item at %.1f", y, k, hy, iy);
+        }
+        NSView *t = byTrack[@3];
+        if (top) CHECK([t convertPoint:NSZeroPoint toView:_timeline].y == [top convertPoint:NSZeroPoint toView:_timeline].y, "pinned header does not move");
+        top = t;
+        (void)hs;
+    }
+}
+
+- (void)testPinnedHeightsLargerThanTheViewportLeaveNoNegativeFrames {
+    [self setUpTracks:12 floats:@[ @1, @2, @3 ] sinks:@[ @8, @9, @10, @11 ]];   // 350 of pinned rows in a 260 pt viewport
+    NSView *doc = _timeline.scrollView.documentView;
+    CHECK(doc.frame.size.height >= 0 && doc.frame.size.width > 0, "document frame sane: %@", NSStringFromRect(doc.frame));
+    NSView *bottom = [self superOfTrack:8];
+    CHECK(bottom.frame.origin.y >= 0, "the sinking strip does not start above the scrolling area: %@", NSStringFromRect(bottom.frame));
+    NSScrollView *hs = [_timeline valueForKey:@"headerScroll"];
+    CHECK(hs.frame.size.height >= 0, "header scroll view height %.0f", hs.frame.size.height);
+}
+
+/// Rendering: the pinned strips and the document must all paint their items (a strip's backing layer once
+/// painted over everything else).
+- (void)testEveryBandPaintsItsItems {
+    [self setUpTracks:8 floats:@[ @0 ] sinks:@[ @7 ]];
+    NSBitmapImageRep *rep = [_timeline bitmapImageRepForCachingDisplayInRect:_timeline.bounds];
+    [_timeline cacheDisplayInRect:_timeline.bounds toBitmapImageRep:rep];
+    const double scale = rep.pixelsWide / _timeline.bounds.size.width;
+    NSColor *(^pixel)(NSView *) = ^NSColor *(NSView *v) {   // a point inside the item's body
+        NSRect r = [v convertRect:v.bounds toView:self->_timeline];
+        return [rep colorAtX:(NSInteger)((NSMidX(r)) * scale) y:(NSInteger)((NSMaxY(r) - 10) * scale)];
+    };
+    for (NSNumber *t in @[ @0, @1, @7 ]) {
+        NSView *item = [_timeline viewForItemAtIndexPath:[NSIndexPath indexPathForItem:0 inTrack:t.integerValue]];
+        NSColor *c = [pixel(item) colorUsingColorSpace:[NSColorSpace sRGBColorSpace]];
+        CHECK(c.blueComponent > 0.25 && c.blueComponent > c.redComponent, "item of track %@ is painted (blue-ish body), got %@", t, c);
+    }
 }
 @end
