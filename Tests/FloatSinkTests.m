@@ -18,6 +18,7 @@
 - (JFWTimeRange)timelineView:(JFWTimelineView *)tv timeRangeForItemAtIndexPath:(NSIndexPath *)p { return JFWTimeRangeMake(1, 3); }
 - (JFWTimelineItemView *)timelineView:(JFWTimelineView *)tv viewForItemAtIndexPath:(NSIndexPath *)p { return [tv makeViewWithIdentifier:@"r"]; }
 - (CGFloat)timelineView:(JFWTimelineView *)tv heightOfTrack:(NSInteger)t { return 50; }
+- (JFWTimelineTrackHeaderView *)timelineView:(JFWTimelineView *)tv viewForHeaderOfTrack:(NSInteger)t { return [tv makeViewWithIdentifier:@"h"]; }
 - (BOOL)timelineView:(JFWTimelineView *)tv trackFloats:(NSInteger)t { return [_floats containsObject:@(t)]; }
 - (BOOL)timelineView:(JFWTimelineView *)tv trackSinks:(NSInteger)t { return [_sinks containsObject:@(t)]; }
 @end
@@ -39,6 +40,7 @@
     _window = [[NSWindow alloc] initWithContentRect:NSMakeRect(0, 0, 800, 420) styleMask:NSWindowStyleMaskTitled backing:NSBackingStoreBuffered defer:NO];
     _timeline = [[JFWTimelineView alloc] initWithFrame:NSMakeRect(0, 0, 800, 420)];
     [_timeline registerClass:[JFWTimelineRegionView class] forIdentifier:@"r"];
+    [_timeline registerClass:[JFWTimelineTrackHeaderView class] forIdentifier:@"h"];
     _timeline.delegate = _ds;
     _timeline.dataSource = _ds;
     _window.contentView = _timeline;
@@ -91,5 +93,26 @@
     [_timeline.scrollView reflectScrolledClipView:clip];
     NSPoint b = [top convertPoint:NSMakePoint(0, 0) toView:nil];
     CHECK(a.y == b.y, "vertical scroll does not move the strip (%.1f vs %.1f)", a.y, b.y);
+}
+
+- (void)testHeadersOfPinnedTracksSitInPinnedStrips {
+    [self setUpTracks:10 floats:@[ @3 ] sinks:@[ @0 ]];
+    NSScrollView *hs = [_timeline valueForKey:@"headerScroll"];
+    NSView *column = hs.superview;
+    // Find the header views by their track; each pinned header must be outside the scrolling header document.
+    NSMutableDictionary<NSNumber *, NSView *> *byTrack = [NSMutableDictionary dictionary];
+    for (NSView *v in [[_timeline valueForKey:@"visibleHeaders"] allValues]) byTrack[@([(JFWTimelineTrackHeaderView *)v track])] = v;
+    CHECK(byTrack[@3].superview != hs.documentView && byTrack[@0].superview != hs.documentView, "pinned headers live in strips");
+    CHECK(byTrack[@1].superview == hs.documentView, "scrolling headers in the scroll view");
+    NSRect top = [byTrack[@3] convertRect:byTrack[@3].bounds toView:column];
+    NSRect bottom = [byTrack[@0] convertRect:byTrack[@0].bounds toView:column];
+    NSRect scroll = hs.frame;
+    CHECK(NSMaxY(top) == NSMinY(scroll), "floating header sits right above the scrolling headers: %@ / %@", NSStringFromRect(top), NSStringFromRect(scroll));
+    CHECK(NSMinY(bottom) == NSMaxY(scroll), "sinking header right below them: %@ / %@", NSStringFromRect(bottom), NSStringFromRect(scroll));
+    // Scrolling headers line up with the tracks: track 1 is the first scrolling track.
+    NSRect h1 = [byTrack[@1] convertRect:byTrack[@1].bounds toView:column];
+    NSRect t1 = [[_timeline viewForItemAtIndexPath:[NSIndexPath indexPathForItem:0 inTrack:1]] convertRect:NSMakeRect(0, 0, 1, 50) toView:_timeline];
+    NSRect h1InTimeline = [column convertRect:h1 toView:_timeline];
+    CHECK(fabs(h1InTimeline.origin.y - (t1.origin.y - 2)) < 0.5, "headers align with their tracks: %.1f vs %.1f", h1InTimeline.origin.y, t1.origin.y);
 }
 @end
