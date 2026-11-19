@@ -81,10 +81,12 @@ typedef NS_ENUM(NSInteger, JFWDragMode) {
 - (void)contentMagnify:(NSEvent *)event atPoint:(NSPoint)point;
 - (void)contentSelectAll;
 - (void)contentDeleteSelection;
-- (void)contentAddCursorRects;
+- (void)contentMouseMoved:(NSEvent *)event;
 @end
 
-@implementation JFWTimelineContentView
+@implementation JFWTimelineContentView {
+    NSTrackingArea *_tracking;
+}
 
 - (BOOL)isFlipped { return YES; }
 - (BOOL)isOpaque { return YES; }
@@ -93,11 +95,19 @@ typedef NS_ENUM(NSInteger, JFWDragMode) {
 
 - (void)drawRect:(NSRect)dirtyRect { [self.owner drawContentInRect:dirtyRect]; }
 
-/// The resize cursor over item edges is a standard cursor rect; the owner supplies the rects.
-- (void)resetCursorRects {
-    [super resetCursorRects];
-    [self.owner contentAddCursorRects];
+- (void)updateTrackingAreas {
+    [super updateTrackingAreas];
+    if (_tracking) [self removeTrackingArea:_tracking];
+    _tracking = [[NSTrackingArea alloc] initWithRect:NSZeroRect
+                                             options:NSTrackingMouseMoved | NSTrackingMouseEnteredAndExited |
+                                                     NSTrackingActiveInKeyWindow | NSTrackingInVisibleRect
+                                               owner:self
+                                            userInfo:nil];
+    [self addTrackingArea:_tracking];
 }
+
+- (void)mouseMoved:(NSEvent *)e  { [self.owner contentMouseMoved:e]; }
+- (void)mouseExited:(NSEvent *)e { [[NSCursor arrowCursor] set]; }
 
 - (void)mouseDown:(NSEvent *)e    { [self.owner contentMouseDown:e]; }
 - (void)mouseDragged:(NSEvent *)e { [self.owner contentMouseDragged:e]; }
@@ -724,12 +734,10 @@ static const CGFloat kScrubSnapPixels = 8;   // how close (in points) the scrub 
     }
 
     // Position all of them (cheap: frame only; redraw happens only if the size changed).
-    __block BOOL framesChanged = NO;
     [_visibleViews enumerateKeysAndObjectsUsingBlock:^(NSIndexPath *p, JFWTimelineItemView *v, BOOL *stop) {
         NSRect f = [self viewFrameForExactFrame:[self contentFrameForPath:p]];
-        if (!NSEqualRects(v.frame, f)) { v.frame = f; framesChanged = YES; }
+        if (!NSEqualRects(v.frame, f)) v.frame = f;
     }];
-    if (framesChanged || gone.count) [self invalidateItemCursors];   // cursor rects follow the item frames
 }
 
 /// Resizable items (regions) go below the fixed ones (markers), so markers are never hidden.
@@ -960,25 +968,15 @@ static const CGFloat kScrubSnapPixels = 8;   // how close (in points) the scrub 
     return [self canMoveInTime] ? JFWDragModeMove : JFWDragModeNone;
 }
 
-/// Adds a resize cursor rect for the left and right edge zone of every visible resizable item.
-- (void)contentAddCursorRects {
-    if (![self canResize]) return;
-    NSCursor *cursor = [NSCursor resizeLeftRightCursor];
-    for (NSView *v in _content.subviews) {
-        if (v.hidden || ![v isKindOfClass:[JFWTimelineItemView class]]) continue;
-        JFWTimelineItemView *item = (JFWTimelineItemView *)v;
-        if (!item.isResizable) continue;
-        NSRect hit = [self hitRectForView:item];
-        CGFloat edge = MIN(kEdgeGrabWidth, hit.size.width / 3);
-        NSRect left = NSMakeRect(hit.origin.x, v.frame.origin.y, edge, v.frame.size.height);
-        NSRect right = NSMakeRect(NSMaxX(hit) - edge, v.frame.origin.y, edge, v.frame.size.height);
-        [_content addCursorRect:left cursor:cursor];
-        [_content addCursorRect:right cursor:cursor];
+- (void)contentMouseMoved:(NSEvent *)event {
+    NSPoint p = [_content convertPoint:event.locationInWindow fromView:nil];
+    JFWTimelineItemView *hit = [self itemViewAtContentPoint:p];
+    JFWDragMode mode = hit ? [self dragModeForPoint:p inView:hit] : JFWDragModeNone;
+    if (mode == JFWDragModeResizeLeft || mode == JFWDragModeResizeRight) {
+        [[NSCursor resizeLeftRightCursor] set];
+    } else {
+        [[NSCursor arrowCursor] set];
     }
-}
-
-- (void)invalidateItemCursors {
-    [_content.window invalidateCursorRectsForView:_content];
 }
 
 - (void)contentMouseDown:(NSEvent *)event {
