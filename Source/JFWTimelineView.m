@@ -194,7 +194,9 @@ static const CGFloat kScrubSnapPixels = 8;   // how close (in points) the scrub 
     self.appearance = [NSAppearance appearanceNamed:NSAppearanceNameDarkAqua];
     self.autoresizesSubviews = NO;
     self.wantsLayer = YES;
-    self.layer.masksToBounds = YES;   // never paint outside our own frame
+    // Clip to our own frame. Without it AppKit's backing content layer of this view was observed
+    // painting over a sibling above it (the demo's transport bar). clipsToBounds does this on 14+.
+    self.layer.masksToBounds = YES;
 
     _content = [[JFWTimelineContentView alloc] initWithFrame:NSMakeRect(0, 0, 100, 100)];
     _content.owner = self;
@@ -1199,6 +1201,10 @@ static const CGFloat kScrubSnapPixels = 8;   // how close (in points) the scrub 
 
 - (void)cancelDragState {
     BOOL wasActive = _dragActive;
+    for (JFWDragItem *item in _dragOrder) {   // dragged items were raised; put them back in z-order
+        JFWTimelineItemView *v = _visibleViews[item.path];
+        if (v && wasActive) { [v removeFromSuperview]; [self insertItemView:v]; }
+    }
     _dragMode = JFWDragModeNone;
     _dragItems = nil;
     _dragOrder = nil;

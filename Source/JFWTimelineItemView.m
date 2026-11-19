@@ -8,12 +8,6 @@
 
 @implementation JFWTimelineItemView
 
-- (instancetype)initWithFrame:(NSRect)frameRect {
-    self = [super initWithFrame:frameRect];
-    if (self) self.wantsLayer = YES;
-    return self;
-}
-
 - (BOOL)isOpaque { return NO; }
 - (BOOL)isFlipped { return YES; }
 
