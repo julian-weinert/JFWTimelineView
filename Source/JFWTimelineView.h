@@ -114,8 +114,8 @@ didRequestDeleteItemsAtIndexPaths:(NSArray<NSIndexPath *> *)indexPaths;
 - (void)endZoom;
 - (void)setPixelsPerSecond:(double)pixelsPerSecond anchorTime:(JFWTime)time atViewportX:(CGFloat)viewportX;
 
-/// Playhead position in seconds. Cheap: moves two small views (the line in the track area and the
-/// handle in the ruler), no redraw of content, no delegate calls.
+/// Playhead position in seconds. Cheap: moves two layers (the line in the track area and the
+/// handle in the ruler), no redraw, no view invalidation, no delegate calls.
 /// Call from the main thread (e.g. a display link / timer callback).
 @property (nonatomic, assign) JFWTime currentTime;
 
