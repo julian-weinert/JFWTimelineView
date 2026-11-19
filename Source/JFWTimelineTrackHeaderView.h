@@ -3,9 +3,9 @@
 //  JFWTimeLineView
 //
 //  The reusable view shown in the track header column, one per visible track. This base class
-//  draws a plain default look (colour swatch, title, dividers); subclass it, or register any other
-//  NSView subclass, for custom headers (mute/solo buttons, meters, ...). The timeline sets the
-//  frame; controls inside a header take their own clicks.
+//  draws a plain default look (colour swatch, title, dividers); subclass it for custom headers
+//  (mute/solo buttons, meters, ...). The delegate returns this type, and the timeline sets the
+//  frame and `track`; controls inside a header take their own clicks.
 //
 //  Instances are created and recycled through -[JFWTimelineView makeViewWithIdentifier:], like item
 //  views, using NSView.identifier and -prepareForReuse.
