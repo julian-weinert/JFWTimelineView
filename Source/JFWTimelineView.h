@@ -50,12 +50,17 @@ NS_ASSUME_NONNULL_BEGIN
                       setTimeRange:(JFWTimeRange)timeRange
               forItemAtIndexPath:(NSIndexPath *)indexPath;
 
-/// Item was dragged onto another track (and possibly also in time). Items whose view returns NO
-/// from -allowsTrackChange (markers by default) are never moved to another track.
+/// Item was dragged onto another track (and possibly also in time).
 - (nullable NSIndexPath *)timelineView:(JFWTimelineView *)timelineView
                moveItemAtIndexPath:(NSIndexPath *)indexPath
                              toTrack:(NSInteger)track
                            timeRange:(JFWTimeRange)timeRange;
+
+/// Whether the user may drag this item to another track (moving it in time is unaffected).
+/// Asked once when a drag starts. If not implemented, the item's view decides: regions may change
+/// track, markers may not (see -[JFWTimelineItemView allowsTrackChange]). In a mixed selection,
+/// items that may not change track keep theirs while the others change theirs.
+- (BOOL)timelineView:(JFWTimelineView *)timelineView canChangeTrackOfItemAtIndexPath:(NSIndexPath *)indexPath;
 
 @end
 

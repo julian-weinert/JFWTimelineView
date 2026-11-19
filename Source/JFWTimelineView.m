@@ -482,9 +482,14 @@ static const CGFloat kScrubSnapPixels = 8;   // how close (in points) the scrub 
     return NSMakeRect(x0, c->y + kItemVerticalInset, x1 - x0, MAX(c->height - 2 * kItemVerticalInset, 1));
 }
 
-/// Whether the item must keep its track when dragged (its view says so). The answer is taken from the
-/// visible view; for an item that is not on screen, from what its view said the last time it was shown.
+/// Whether the item must keep its track when dragged. The data source decides if it implements
+/// -timelineView:canChangeTrackOfItemAtIndexPath:. Otherwise the item's view does: the visible view
+/// directly, or for an item that is not on screen, what its view said the last time it was shown.
 - (BOOL)fixedTrackForPath:(NSIndexPath *)path {
+    id<JFWTimelineViewDataSource> ds = _dataSource;
+    if ([ds respondsToSelector:@selector(timelineView:canChangeTrackOfItemAtIndexPath:)]) {
+        return ![ds timelineView:self canChangeTrackOfItemAtIndexPath:path];
+    }
     JFWTimelineItemView *v = _visibleViews[path];
     if (v) return !v.allowsTrackChange;
     NSInteger t = path.track, i = path.item;

@@ -29,9 +29,9 @@ NS_ASSUME_NONNULL_BEGIN
 /// not resizable can only be moved. Default NO.
 @property (nonatomic, readonly, getter=isResizable) BOOL resizable;
 
-/// Whether the user may drag the item to another track. Default YES; markers return NO, so they
-/// only move in time. Override to change it. In a mixed selection, items that return NO keep their
-/// track while the others change theirs.
+/// Whether the user may drag the item to another track when the data source does not say
+/// (-timelineView:canChangeTrackOfItemAtIndexPath:). Default YES; markers return NO, so they only
+/// move in time. Override to change the default for a view class.
 @property (nonatomic, readonly) BOOL allowsTrackChange;
 
 /// Called right before the view is put in the reuse queue. Reset per-item state here
