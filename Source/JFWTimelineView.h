@@ -1,0 +1,165 @@
+//
+//  JFWTimelineView.h
+//  JFWTimeLineView
+//
+//  A horizontal, NSTableView-like timeline control: tracks are the "rows", items are
+//  the reusable "cells", time runs left to right. Content comes from a data source and a
+//  delegate; item views are recycled through -makeViewWithIdentifier:.
+//
+//  An item is a time range in a track. A region is an item with a duration; a marker is an
+//  item with zero duration (a point in time). There is no track type: any track may hold
+//  either, and the delegate decides what each item looks like and how tall each track is.
+//
+//  The view is self-contained: it hosts its own NSScrollView, ruler/scrub header and
+//  playhead. Add it to a window like any other view.
+//
+
+#import <Cocoa/Cocoa.h>
+#import "JFWTimelineTypes.h"
+#import "JFWTimelineItemView.h"
+#import "JFWTimelineRegionView.h"
+#import "JFWTimelineMarkerView.h"
+
+NS_ASSUME_NONNULL_BEGIN
+
+@class JFWTimelineView;
+
+#pragma mark - Data source
+
+@protocol JFWTimelineViewDataSource <NSObject>
+
+- (NSInteger)numberOfTracksInTimelineView:(JFWTimelineView *)timelineView;
+- (NSInteger)timelineView:(JFWTimelineView *)timelineView numberOfItemsInTrack:(NSInteger)track;
+- (JFWTimeRange)timelineView:(JFWTimelineView *)timelineView timeRangeForItemAtIndexPath:(NSIndexPath *)indexPath;
+
+@optional
+
+/// Total length of the timeline in seconds (sets the scrollable extent). If not
+/// implemented, the extent is derived from the last item plus some headroom.
+- (JFWTime)durationOfTimelineView:(JFWTimelineView *)timelineView;
+
+/// Editing. Items are editable only if the matching method is implemented.
+///
+/// The index-path return value follows "remove, then insert" semantics (like
+/// -[NSTableView moveRowAtIndex:toIndex:]): return the item's index path after the
+/// edit. If your model keeps items sorted, the index may change; if the edit was
+/// rejected return the unchanged `indexPath` (or nil).
+
+/// Item was moved / resized within its track.
+- (nullable NSIndexPath *)timelineView:(JFWTimelineView *)timelineView
+                      setTimeRange:(JFWTimeRange)timeRange
+              forItemAtIndexPath:(NSIndexPath *)indexPath;
+
+/// Item was dragged onto another track (and possibly also in time).
+- (nullable NSIndexPath *)timelineView:(JFWTimelineView *)timelineView
+               moveItemAtIndexPath:(NSIndexPath *)indexPath
+                             toTrack:(NSInteger)track
+                           timeRange:(JFWTimeRange)timeRange;
+
+@end
+
+#pragma mark - Delegate
+
+@protocol JFWTimelineViewDelegate <NSObject>
+
+/// Return a configured item view, normally obtained from -makeViewWithIdentifier:.
+/// The timeline sets the frame; set colour, title and any custom content here. A view whose
+/// -isResizable is NO can only be moved, never resized.
+- (nullable JFWTimelineItemView *)timelineView:(JFWTimelineView *)timelineView
+                      viewForItemAtIndexPath:(NSIndexPath *)indexPath;
+
+@optional
+
+/// Height of a track in points. Defaults to -defaultTrackHeight. Return a small value for
+/// tracks that hold markers.
+- (CGFloat)timelineView:(JFWTimelineView *)timelineView heightOfTrack:(NSInteger)track;
+
+/// The user is dragging the scrub handle (or clicked in the ruler). The timeline does NOT
+/// move the playhead on its own; call -setCurrentTime: in response.
+- (void)timelineView:(JFWTimelineView *)timelineView requestedScrubTime:(JFWTime)time;
+
+/// The selection changed through user interaction.
+- (void)timelineViewSelectionDidChange:(JFWTimelineView *)timelineView;
+
+/// The user pressed delete with these items selected.
+- (void)timelineView:(JFWTimelineView *)timelineView
+didRequestDeleteItemsAtIndexPaths:(NSArray<NSIndexPath *> *)indexPaths;
+
+/// Custom ruler label for a major tick. Return nil for the default format.
+- (nullable NSString *)timelineView:(JFWTimelineView *)timelineView labelForTime:(JFWTime)time;
+
+@end
+
+#pragma mark - View
+
+@interface JFWTimelineView : NSView
+
+@property (nonatomic, weak, nullable) id<JFWTimelineViewDataSource> dataSource;
+@property (nonatomic, weak, nullable) id<JFWTimelineViewDelegate> delegate;
+
+/// Horizontal zoom. Default 60. Clamped to [minPixelsPerSecond, maxPixelsPerSecond].
+/// The setter (and pinch / Cmd-scroll zoom) picks what stays in place, in this order:
+/// a selected item with an edge in view -> the edge closest to the viewport centre;
+/// playhead in view -> the playhead; scrolled to the start / end -> stays left / right aligned;
+/// otherwise the viewport centre (the pointer for gestures).
+/// The choice is made once per zoom session, see -beginZoom.
+@property (nonatomic, assign) double pixelsPerSecond;
+@property (nonatomic, assign) double minPixelsPerSecond;   // default 2
+@property (nonatomic, assign) double maxPixelsPerSecond;   // default 10000
+/// Zoom while keeping `time` at `viewportX` (points from the left edge of the track area).
+/// Brackets a continuous zoom (e.g. a slider drag) so the pivot is chosen once, when zooming
+/// begins, and kept until -endZoom. Pinch and Cmd/Option-scroll manage their own sessions.
+/// Without a session every change of pixelsPerSecond picks the pivot afresh.
+- (void)beginZoom;
+- (void)endZoom;
+- (void)setPixelsPerSecond:(double)pixelsPerSecond anchorTime:(JFWTime)time atViewportX:(CGFloat)viewportX;
+
+/// Playhead position in seconds. Cheap: moves one layer, no redraw, no delegate calls.
+/// Call from the main thread (e.g. a display link / timer callback).
+@property (nonatomic, assign) JFWTime currentTime;
+
+/// If YES the view scrolls to keep the playhead visible as it moves.
+@property (nonatomic, assign) BOOL followsPlayhead;
+
+/// Snap item edits (move and resize) to the playhead and to the edges of other items, falling
+/// back to the ruler grid; snap the scrubbed playhead to nearby item edges. The items being
+/// dragged do not snap to each other. Holding Option temporarily disables snapping.
+@property (nonatomic, assign) BOOL snapsToGrid;
+
+@property (nonatomic, assign) CGFloat defaultTrackHeight;  // default 80
+@property (nonatomic, assign) CGFloat headerHeight;        // default 40
+/// Minimum scrollable length in seconds when content is shorter. Default 60.
+@property (nonatomic, assign) JFWTime minimumDuration;
+
+@property (nonatomic, readonly) JFWTimeRange visibleTimeRange;
+@property (nonatomic, readonly) NSScrollView *scrollView;
+
+#pragma mark Reuse
+
+- (void)registerClass:(nullable Class)itemViewClass forIdentifier:(NSString *)identifier;
+- (nullable __kindof JFWTimelineItemView *)makeViewWithIdentifier:(NSString *)identifier;
+
+#pragma mark Reloading
+
+/// Re-queries the data source and rebuilds all visible item views.
+- (void)reloadData;
+/// Re-queries the time range and asks the delegate for a fresh view for just this item.
+- (void)reloadItemAtIndexPath:(NSIndexPath *)indexPath;
+
+#pragma mark Geometry
+
+- (CGFloat)xForTime:(JFWTime)time;           // in timeline-content coordinates
+- (JFWTime)timeForX:(CGFloat)x;
+- (NSRect)frameOfItemAtIndexPath:(NSIndexPath *)indexPath;   // timeline-content coordinates, the exact time range
+- (nullable JFWTimelineItemView *)viewForItemAtIndexPath:(NSIndexPath *)indexPath;  // nil if not visible
+- (nullable NSIndexPath *)indexPathOfItemAtPoint:(NSPoint)point;  // point in this view's coordinates
+- (void)scrollTimeToVisible:(JFWTime)time;
+
+#pragma mark Selection
+
+@property (nonatomic, copy) NSSet<NSIndexPath *> *selectedItemIndexPaths;
+- (void)deselectAll;
+
+@end
+
+NS_ASSUME_NONNULL_END

@@ -1,0 +1,366 @@
+//
+//  AppDelegate.m
+//  JFWTimeLineDemo
+//
+//  Builds the demo window (placeholder area on top, timeline + transport at the bottom) and
+//  acts as data source / delegate of the timeline. UI is created in code, no nib.
+//
+
+#import "AppDelegate.h"
+#import "JFWTimelineView.h"
+#import "DemoModel.h"
+#import "DemoRegionView.h"
+#import <QuartzCore/QuartzCore.h>
+
+static NSString *const kRegionIdentifier = @"region";
+static NSString *const kMarkerIdentifier = @"marker";
+static const CGFloat kMarkerLaneHeight = 24;
+
+#pragma mark - Placeholder
+
+@interface PlaceholderView : NSView
+@end
+
+@implementation PlaceholderView
+- (BOOL)isFlipped { return YES; }
+- (void)drawRect:(NSRect)dirtyRect {
+    NSGradient *g = [[NSGradient alloc] initWithStartingColor:[NSColor colorWithWhite:0.23 alpha:1]
+                                                  endingColor:[NSColor colorWithWhite:0.17 alpha:1]];
+    [g drawInRect:self.bounds angle:90];
+    NSMutableParagraphStyle *ps = [[NSMutableParagraphStyle alloc] init];
+    ps.alignment = NSTextAlignmentCenter;
+    NSDictionary *attrs = @{ NSFontAttributeName: [NSFont systemFontOfSize:15 weight:NSFontWeightMedium],
+                             NSForegroundColorAttributeName: [NSColor colorWithWhite:1 alpha:0.28],
+                             NSParagraphStyleAttributeName: ps };
+    NSString *text = @"Placeholder: mixer / inspector / library";
+    NSRect r = NSMakeRect(0, NSMidY(self.bounds) - 10, self.bounds.size.width, 24);
+    [text drawInRect:r withAttributes:attrs];
+}
+@end
+
+#pragma mark - Zoom slider
+
+/// Brackets a slider drag in a zoom session, so the pivot is chosen once when the drag begins.
+/// -[NSSlider mouseDown:] runs the whole tracking loop and returns on mouse-up.
+@interface ZoomSlider : NSSlider
+@property (nonatomic, weak) JFWTimelineView *timeline;
+@end
+
+@implementation ZoomSlider
+- (void)mouseDown:(NSEvent *)event {
+    [self.timeline beginZoom];
+    [super mouseDown:event];
+    [self.timeline endZoom];
+}
+@end
+
+#pragma mark - App delegate
+
+@interface AppDelegate () <NSSplitViewDelegate, JFWTimelineViewDataSource, JFWTimelineViewDelegate>
+@end
+
+@implementation AppDelegate {
+    NSWindow *_window;
+    JFWTimelineView *_timeline;
+    DemoModel *_model;
+
+    NSButton *_playButton;
+    NSTextField *_timeLabel;
+    NSSlider *_zoomSlider;
+
+    NSTimer *_timer;
+    BOOL _playing;
+    CFTimeInterval _lastTick;
+    JFWTime _time;
+}
+
+#pragma mark Launch
+
+- (void)applicationWillFinishLaunching:(NSNotification *)notification {
+    [self buildMenu];
+}
+
+- (void)applicationDidFinishLaunching:(NSNotification *)notification {
+    _model = [DemoModel sampleModel];
+    [self buildWindow];
+    [NSApp activateIgnoringOtherApps:YES];
+}
+
+- (BOOL)applicationShouldTerminateAfterLastWindowClosed:(NSApplication *)sender { return YES; }
+
+- (void)buildMenu {
+    NSMenu *main = [[NSMenu alloc] init];
+    NSString *appName = NSProcessInfo.processInfo.processName;
+
+    NSMenuItem *appItem = [[NSMenuItem alloc] init];
+    NSMenu *appMenu = [[NSMenu alloc] init];
+    [appMenu addItemWithTitle:[@"Quit " stringByAppendingString:appName] action:@selector(terminate:) keyEquivalent:@"q"];
+    appItem.submenu = appMenu;
+    [main addItem:appItem];
+
+    NSMenuItem *editItem = [[NSMenuItem alloc] init];
+    NSMenu *edit = [[NSMenu alloc] initWithTitle:@"Edit"];
+    [edit addItemWithTitle:@"Select All" action:@selector(selectAll:) keyEquivalent:@"a"];
+    NSMenuItem *del = [edit addItemWithTitle:@"Delete" action:@selector(delete:) keyEquivalent:@"\b"];
+    del.keyEquivalentModifierMask = 0;
+    editItem.submenu = edit;
+    [main addItem:editItem];
+
+    NSMenuItem *transportItem = [[NSMenuItem alloc] init];
+    NSMenu *transport = [[NSMenu alloc] initWithTitle:@"Transport"];
+    NSMenuItem *play = [transport addItemWithTitle:@"Play / Pause" action:@selector(togglePlay:) keyEquivalent:@" "];
+    play.keyEquivalentModifierMask = 0;
+    play.target = self;
+    NSMenuItem *rewind = [transport addItemWithTitle:@"Return to Start" action:@selector(rewind:) keyEquivalent:@"\r"];
+    rewind.keyEquivalentModifierMask = 0;
+    rewind.target = self;
+    transportItem.submenu = transport;
+    [main addItem:transportItem];
+
+    NSApp.mainMenu = main;
+}
+
+#pragma mark Window
+
+- (NSButton *)toolbarButtonWithSymbol:(NSString *)symbol action:(SEL)action {
+    NSButton *b = [NSButton buttonWithImage:[NSImage imageWithSystemSymbolName:symbol accessibilityDescription:nil]
+                                     target:self
+                                     action:action];
+    b.bezelStyle = NSBezelStyleTexturedRounded;
+    b.imagePosition = NSImageOnly;
+    return b;
+}
+
+- (void)buildWindow {
+    NSRect frame = NSMakeRect(0, 0, 1180, 720);
+    _window = [[NSWindow alloc] initWithContentRect:frame
+                                          styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable |
+                                                    NSWindowStyleMaskMiniaturizable | NSWindowStyleMaskResizable
+                                            backing:NSBackingStoreBuffered
+                                              defer:NO];
+    _window.title = @"JFWTimeLineView Demo";
+    _window.minSize = NSMakeSize(640, 480);
+    _window.appearance = [NSAppearance appearanceNamed:NSAppearanceNameDarkAqua];
+    [_window center];
+
+    // Vertical split: info/placeholder area on top, transport bar + timeline at the bottom.
+    // The bottom pane keeps its height when the window is resized (the timeline stays pinned to
+    // the bottom edge); the divider can be dragged to resize the timeline vertically.
+    const CGFloat barHeight = 36;
+    const CGFloat trackHeight = 76;
+    const CGFloat timelineHeight = 40 + kMarkerLaneHeight + 3 * trackHeight;
+    const CGFloat bottomHeight = barHeight + timelineHeight;
+
+    NSSplitView *split = [[NSSplitView alloc] initWithFrame:[_window.contentView bounds]];
+    split.vertical = NO;
+    split.dividerStyle = NSSplitViewDividerStyleThin;
+    split.delegate = self;
+    split.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
+
+    PlaceholderView *placeholder = [[PlaceholderView alloc]
+        initWithFrame:NSMakeRect(0, 0, frame.size.width, frame.size.height - bottomHeight - 1)];   // 1 = thin divider
+    [split addSubview:placeholder];
+
+    NSView *bottom = [[NSView alloc] initWithFrame:NSMakeRect(0, frame.size.height - bottomHeight, frame.size.width, bottomHeight)];   // split view is flipped: y grows downwards
+    bottom.autoresizesSubviews = YES;
+    [split addSubview:bottom];
+    NSRect bb = bottom.bounds;
+
+    NSView *bar = [[NSView alloc] initWithFrame:NSMakeRect(0, bb.size.height - barHeight, bb.size.width, barHeight)];
+    bar.autoresizingMask = NSViewWidthSizable | NSViewMinYMargin;
+    bar.wantsLayer = YES;
+    bar.layer.backgroundColor = [NSColor colorWithWhite:0.22 alpha:1].CGColor;
+
+    CGFloat x = 10;
+    NSButton *rewind = [self toolbarButtonWithSymbol:@"backward.end.fill" action:@selector(rewind:)];
+    rewind.frame = NSMakeRect(x, 5, 36, 26); x += 40;
+    _playButton = [self toolbarButtonWithSymbol:@"play.fill" action:@selector(togglePlay:)];
+    _playButton.frame = NSMakeRect(x, 5, 36, 26); x += 48;
+
+    _timeLabel = [NSTextField labelWithString:@"0:00.00"];
+    _timeLabel.font = [NSFont monospacedDigitSystemFontOfSize:18 weight:NSFontWeightMedium];
+    _timeLabel.textColor = NSColor.whiteColor;
+    _timeLabel.frame = NSMakeRect(x, 6, 100, 24); x += 112;
+
+    NSButton *follow = [NSButton checkboxWithTitle:@"Follow" target:self action:@selector(toggleFollow:)];
+    follow.state = NSControlStateValueOn;
+    follow.frame = NSMakeRect(x, 8, 70, 20); x += 76;
+
+    NSButton *snap = [NSButton checkboxWithTitle:@"Snap" target:self action:@selector(toggleSnap:)];
+    snap.state = NSControlStateValueOn;
+    snap.frame = NSMakeRect(x, 8, 60, 20);
+
+    NSTextField *zoomLabel = [NSTextField labelWithString:@"Zoom"];
+    zoomLabel.textColor = [NSColor colorWithWhite:1 alpha:0.6];
+    zoomLabel.autoresizingMask = NSViewMinXMargin;
+    zoomLabel.frame = NSMakeRect(bb.size.width - 230, 8, 40, 18);
+
+    ZoomSlider *zoomSlider = [[ZoomSlider alloc] initWithFrame:NSZeroRect];
+    zoomSlider.minValue = log(4.0);
+    zoomSlider.maxValue = log(4000.0);
+    zoomSlider.doubleValue = log(60.0);
+    zoomSlider.target = self;
+    zoomSlider.action = @selector(zoomChanged:);
+    _zoomSlider = zoomSlider;
+    _zoomSlider.autoresizingMask = NSViewMinXMargin;
+    _zoomSlider.frame = NSMakeRect(bb.size.width - 185, 8, 170, 20);
+
+    for (NSView *v in @[rewind, _playButton, _timeLabel, follow, snap, zoomLabel, _zoomSlider]) [bar addSubview:v];
+    [bottom addSubview:bar];
+
+    _timeline = [[JFWTimelineView alloc] initWithFrame:NSMakeRect(0, 0, bb.size.width, timelineHeight)];
+    _timeline.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
+    _timeline.followsPlayhead = YES;
+    _timeline.defaultTrackHeight = trackHeight;
+    zoomSlider.timeline = _timeline;
+    [_timeline registerClass:[DemoRegionView class] forIdentifier:kRegionIdentifier];
+    [_timeline registerClass:[JFWTimelineMarkerView class] forIdentifier:kMarkerIdentifier];
+    _timeline.delegate = self;
+    _timeline.dataSource = self;   // triggers the first reloadData
+    [bottom addSubview:_timeline];
+
+    _window.contentView = split;
+
+    // Nothing should grab keyboard focus (and draw a focus ring) at launch.
+    for (NSView *v in bar.subviews) {
+        if ([v isKindOfClass:[NSControl class]]) v.focusRingType = NSFocusRingTypeNone;
+    }
+    _window.initialFirstResponder = nil;
+    [_window makeKeyAndOrderFront:nil];
+    [_window makeFirstResponder:nil];
+}
+
+#pragma mark NSSplitViewDelegate
+
+- (CGFloat)splitView:(NSSplitView *)sv constrainMinCoordinate:(CGFloat)proposed ofSubviewAt:(NSInteger)idx {
+    return 100;   // minimum height of the top area
+}
+
+- (CGFloat)splitView:(NSSplitView *)sv constrainMaxCoordinate:(CGFloat)proposed ofSubviewAt:(NSInteger)idx {
+    return sv.bounds.size.height - sv.dividerThickness - (36 + 40 + 76);   // bottom keeps bar + ruler + one track
+}
+
+- (BOOL)splitView:(NSSplitView *)sv shouldAdjustSizeOfSubview:(NSView *)view {
+    return view == sv.subviews.firstObject;   // window resizes change the top area; the timeline keeps its height
+}
+
+#pragma mark Transport
+
+- (void)togglePlay:(id)sender {
+    _playing = !_playing;
+    _playButton.image = [NSImage imageWithSystemSymbolName:_playing ? @"pause.fill" : @"play.fill" accessibilityDescription:nil];
+    if (_playing) {
+        _lastTick = CACurrentMediaTime();
+        _timer = [NSTimer timerWithTimeInterval:1.0 / 60.0 target:self selector:@selector(tick:) userInfo:nil repeats:YES];
+        [[NSRunLoop mainRunLoop] addTimer:_timer forMode:NSRunLoopCommonModes];   // keeps ticking during drags
+    } else {
+        [_timer invalidate];
+        _timer = nil;
+    }
+}
+
+- (void)rewind:(id)sender {
+    [self seekTo:0];
+    [_timeline scrollTimeToVisible:0];
+}
+
+- (void)tick:(NSTimer *)timer {
+    CFTimeInterval now = CACurrentMediaTime();
+    JFWTime t = _time + (now - _lastTick);
+    _lastTick = now;
+    if (t >= _model.duration + 5) {
+        t = _model.duration + 5;
+        [self togglePlay:nil];
+    }
+    [self seekTo:t];
+}
+
+- (void)seekTo:(JFWTime)t {
+    _time = MAX(0, t);
+    _timeline.currentTime = _time;   // the performance-critical call
+    long mins = (long)_time / 60;
+    double secs = _time - mins * 60;
+    _timeLabel.stringValue = [NSString stringWithFormat:@"%ld:%05.2f", mins, secs];
+}
+
+- (void)toggleFollow:(NSButton *)sender { _timeline.followsPlayhead = sender.state == NSControlStateValueOn; }
+- (void)toggleSnap:(NSButton *)sender   { _timeline.snapsToGrid = sender.state == NSControlStateValueOn; }
+- (void)zoomChanged:(NSSlider *)sender { _timeline.pixelsPerSecond = exp(sender.doubleValue); }
+
+#pragma mark JFWTimelineViewDataSource
+
+- (NSInteger)numberOfTracksInTimelineView:(JFWTimelineView *)tv {
+    return (NSInteger)_model.tracks.count;
+}
+
+- (NSInteger)timelineView:(JFWTimelineView *)tv numberOfItemsInTrack:(NSInteger)track {
+    return (NSInteger)_model.tracks[track].regions.count;
+}
+
+- (JFWTimeRange)timelineView:(JFWTimelineView *)tv timeRangeForItemAtIndexPath:(NSIndexPath *)p {
+    return _model.tracks[p.jfw_track].regions[p.jfw_item].range;
+}
+
+- (JFWTime)durationOfTimelineView:(JFWTimelineView *)tv {
+    return _model.duration + 20;
+}
+
+- (NSIndexPath *)timelineView:(JFWTimelineView *)tv setTimeRange:(JFWTimeRange)range forItemAtIndexPath:(NSIndexPath *)p {
+    return [self applyRange:range toRegionAt:p inTrack:p.jfw_track];
+}
+
+- (NSIndexPath *)timelineView:(JFWTimelineView *)tv moveItemAtIndexPath:(NSIndexPath *)p toTrack:(NSInteger)track timeRange:(JFWTimeRange)range {
+    return [self applyRange:range toRegionAt:p inTrack:track];
+}
+
+/// Remove from the source track, update, re-insert sorted into the target track.
+- (NSIndexPath *)applyRange:(JFWTimeRange)range toRegionAt:(NSIndexPath *)p inTrack:(NSInteger)target {
+    DemoTrack *src = _model.tracks[p.jfw_track];
+    DemoRegion *region = src.regions[p.jfw_item];
+    [src.regions removeObjectAtIndex:p.jfw_item];
+    region.range = range;
+    NSInteger idx = [_model.tracks[target] insertRegion:region];
+    return [NSIndexPath jfw_indexPathForItem:idx inTrack:target];
+}
+
+#pragma mark JFWTimelineViewDelegate
+
+- (JFWTimelineItemView *)timelineView:(JFWTimelineView *)tv viewForItemAtIndexPath:(NSIndexPath *)p {
+    DemoTrack *track = _model.tracks[p.jfw_track];
+    DemoRegion *region = track.regions[p.jfw_item];
+
+    if (region.range.duration == 0) {   // a point in time: show a marker
+        JFWTimelineMarkerView *marker = [tv makeViewWithIdentifier:kMarkerIdentifier];
+        marker.color = track.color;
+        return marker;
+    }
+
+    DemoRegionView *view = [tv makeViewWithIdentifier:kRegionIdentifier];   // reuse, like NSTableView
+    view.title = region.name;
+    view.color = track.color;
+    view.seed = region.seed;
+    return view;
+}
+
+- (CGFloat)timelineView:(JFWTimelineView *)tv heightOfTrack:(NSInteger)track {
+    return _model.tracks[track].isMarkerLane ? kMarkerLaneHeight : 76;
+}
+
+- (void)timelineView:(JFWTimelineView *)tv requestedScrubTime:(JFWTime)time {
+    [self seekTo:time];
+    if (_playing) _lastTick = CACurrentMediaTime();
+}
+
+- (void)timelineView:(JFWTimelineView *)tv didRequestDeleteItemsAtIndexPaths:(NSArray<NSIndexPath *> *)paths {
+    // Delete from the highest index down so earlier indices stay valid.
+    NSArray *sorted = [paths sortedArrayUsingComparator:^NSComparisonResult(NSIndexPath *a, NSIndexPath *b) {
+        if (a.jfw_track != b.jfw_track) return a.jfw_track < b.jfw_track ? NSOrderedDescending : NSOrderedAscending;
+        if (a.jfw_item == b.jfw_item) return NSOrderedSame;
+        return a.jfw_item < b.jfw_item ? NSOrderedDescending : NSOrderedAscending;
+    }];
+    for (NSIndexPath *p in sorted) [_model.tracks[p.jfw_track].regions removeObjectAtIndex:p.jfw_item];
+    [tv deselectAll];
+    [tv reloadData];
+}
+
+@end
