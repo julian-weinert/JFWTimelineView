@@ -15,6 +15,7 @@ static const CGFloat kEndHandleWidth = 14;   // the end marker's handle, in the 
     CGFloat _playheadX;      // x of the playhead's pixel column, header coordinates
     CGFloat _handleHeight;   // height and orientation the handle's path was built for
     BOOL _handleFlipped;
+    CALayer *_endShade;         // the ruler, dimmed beyond the end like the tracks
     CAShapeLayer *_endHandle;   // the end marker's handle
     CGFloat _endX;              // the end marker's line, header coordinates; NAN = not shown
     BOOL _draggingEnd;
@@ -33,6 +34,11 @@ static const CGFloat kEndHandleWidth = 14;   // the end marker's handle, in the 
         [self.layer addSublayer:_handle];
 
         _endX = NAN;
+        _endShade = [CALayer layer];
+        _endShade.backgroundColor = [NSColor colorWithWhite:0 alpha:0.35].CGColor;
+        _endShade.zPosition = 0.5;
+        _endShade.hidden = YES;
+        [self.layer addSublayer:_endShade];
         _endHandle = [CAShapeLayer layer];
         _endHandle.fillColor = [NSColor colorWithWhite:0.72 alpha:1].CGColor;
         _endHandle.fillRule = kCAFillRuleEvenOdd;   // the grip lines are holes
@@ -78,6 +84,9 @@ static const CGFloat kEndHandleWidth = 14;   // the end marker's handle, in the 
     const BOOL down = [self layerYRunsDown];
     [CATransaction begin];
     [CATransaction setDisableActions:YES];
+    const CGFloat shadeX = isnan(_endX) ? 0 : MAX(_endX + 1, 0);
+    _endShade.hidden = isnan(_endX) || shadeX >= self.bounds.size.width;
+    _endShade.frame = CGRectMake(shadeX, 0, MAX(self.bounds.size.width - shadeX, 0), self.bounds.size.height);
     _endHandle.hidden = !shown;
     if (shown) {
         // The label row is the top of the header: layer y = 0 when the layer's y axis runs down, else the far end.
@@ -235,6 +244,7 @@ static const CGFloat kEndHandleWidth = 14;   // the end marker's handle, in the 
 }
 
 - (void)mouseUp:(NSEvent *)event {
+    if (_draggingEnd) [self.timelineView endMarkerDragDidEnd];
     _draggingEnd = NO;
 }
 

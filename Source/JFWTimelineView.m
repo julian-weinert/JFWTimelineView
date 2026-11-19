@@ -187,6 +187,7 @@ typedef NS_ENUM(NSInteger, JFWDragMode) {
     CALayer *_endShade;
     BOOL _endMarkerEnabled;   // the client lets the user change the duration (re-read on reload / noteDurationChanged)
     JFWTime _endMarkerTime;
+    BOOL _endMarkerDragging;  // while the handle is dragged the extent may grow but not shrink
 
     NSMutableArray<JFWTrackCache *> *_tracks;
     CGFloat _totalHeight;
@@ -391,6 +392,7 @@ static const CGFloat kScrubSnapPixels = 8;   // how close (in points) the scrub 
     if ([ds respondsToSelector:@selector(durationOfTimelineView:)]) {
         d = [ds durationOfTimelineView:self];
     }
+    if (_endMarkerEnabled) d = MAX(d, _maxEnd);   // the duration is the client's to set, items may still lie past it
     return MAX(d, _minimumDuration);
 }
 
@@ -402,6 +404,9 @@ static const CGFloat kScrubSnapPixels = 8;   // how close (in points) the scrub 
     CGFloat w = MAX(viewport.width, ceil([self documentDuration] * _pixelsPerSecond) + headroom);
     CGFloat h = MAX(viewport.height, _totalHeight);
     NSSize cur = _content.frame.size;
+    // Dragging the end handle left shrinks the duration, hence the extent, which would clamp the scroll offset
+    // and feed the shift back into the next proposal. So the extent only grows during the drag.
+    if (_endMarkerDragging) w = MAX(w, cur.width);
     if (cur.width != w || cur.height != h) {
         [_content setFrameSize:NSMakeSize(w, h)];
     }
@@ -884,6 +889,7 @@ static const NSUInteger kMinimumPoolSize = 48;
 - (void)dragEndMarkerToHeaderX:(CGFloat)x modifierFlags:(NSEventModifierFlags)flags {
     id<JFWTimelineViewDataSource> ds = _dataSource;
     if (!_endMarkerEnabled || ![ds respondsToSelector:@selector(timelineView:didChangeDuration:)]) return;
+    _endMarkerDragging = YES;
     const CGFloat vw = _scrollView.contentSize.width;
     const BOOL scrollingByDrag = (x < 0 || x > vw);
     if (scrollingByDrag) {
@@ -895,6 +901,11 @@ static const NSUInteger kMinimumPoolSize = 48;
     if (_snapsToGrid && !scrollingByDrag && !(flags & NSEventModifierFlagOption)) t = [self snappedEdge:t enabled:YES hit:&hit];
     [ds timelineView:self didChangeDuration:t];
     [self noteDurationChanged];
+}
+
+- (void)endMarkerDragDidEnd {
+    _endMarkerDragging = NO;
+    [self noteDurationChanged];   // the extent may shrink to the new duration now
 }
 
 - (void)reloadData {
