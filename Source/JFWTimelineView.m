@@ -1079,21 +1079,16 @@ static const CGFloat kScrubSnapPixels = 8;   // how close (in points) the scrub 
 }
 
 /// Picks the cursor for the pointer position: resize inside an item's edge zone, arrow elsewhere.
-/// The arrow is only set when leaving a zone (or when AppKit asks via cursorUpdate:).
+/// Only touches the cursor when the choice changes (or when AppKit asks via cursorUpdate:).
 - (void)contentUpdateCursorForEvent:(NSEvent *)event force:(BOOL)force {
     if (_dragMode != JFWDragModeNone) return;   // a drag in progress keeps its cursor
     NSPoint p = [_content convertPoint:event.locationInWindow fromView:nil];
     JFWTimelineItemView *hit = [self itemViewAtContentPoint:p];
     JFWDragMode mode = hit ? [self dragModeForPoint:p inView:hit] : JFWDragModeNone;
     BOOL resize = (mode == JFWDragModeResizeLeft || mode == JFWDragModeResizeRight);
-    if (resize) {
-        // Re-assert on every move inside the zone: setting the same cursor again is invisible, and
-        // it takes the cursor back if AppKit (e.g. an enclosing split view) set the arrow meanwhile.
-        [[NSCursor resizeLeftRightCursor] set];
-    } else if (force || _cursorIsResize) {
-        [[NSCursor arrowCursor] set];   // only on leaving a zone (or when AppKit asks), never per move
-    }
+    if (!force && resize == _cursorIsResize) return;
     _cursorIsResize = resize;
+    [(resize ? [NSCursor resizeLeftRightCursor] : [NSCursor arrowCursor]) set];
 }
 
 - (void)contentMouseDown:(NSEvent *)event {
