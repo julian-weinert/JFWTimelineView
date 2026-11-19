@@ -795,7 +795,8 @@ static const CGFloat kScrubSnapPixels = 8;   // how close (in points) the scrub 
 
 - (void)scrubToHeaderX:(CGFloat)x modifierFlags:(NSEventModifierFlags)flags {
     CGFloat vw = _scrollView.contentSize.width;
-    if (x < 0 || x > vw) {
+    const BOOL scrollingByDrag = (x < 0 || x > vw);
+    if (scrollingByDrag) {
         // Dragging beyond the edges scrolls, proportionally to how far out the pointer is.
         CGFloat excess = x < 0 ? x : x - vw;
         [self scrollToOffsetX:self.scrollOffsetX + excess * 0.5];
@@ -803,9 +804,11 @@ static const CGFloat kScrubSnapPixels = 8;   // how close (in points) the scrub 
     }
     JFWTime t = MAX(0, [self timeForX:x + self.scrollOffsetX]);
 
-    // Snap to a nearby item edge (same switch as item editing; Option disables it).
+    // Snap to a nearby item edge (same switch as item editing; Option disables it). Not while the
+    // drag is scrolling the view: items sweeping past would keep catching the playhead. That is decided
+    // here, locally; the public snapsToGrid is never touched, so bound controls don't see it change.
     // Only scrubbing snaps: -setCurrentTime: (playback) never does.
-    if (_snapsToGrid && !(flags & NSEventModifierFlagOption)) {
+    if (_snapsToGrid && !scrollingByDrag && !(flags & NSEventModifierFlagOption)) {
         JFWTime edge;
         if ([self nearestSnapTarget:&edge toTime:t within:kScrubSnapPixels / _pixelsPerSecond excludeDragged:NO includePlayhead:NO]) t = edge;
     }
