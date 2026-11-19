@@ -469,6 +469,7 @@ static const CGFloat kEndMarkerMargin = 48;   // how far the scrollable area rea
             strip = [[JFWTimelineContentView alloc] initWithFrame:NSMakeRect(0, 0, 100, 100)];
             strip.owner = self;
             strip.band = band;
+            strip.layer.masksToBounds = YES;   // without it the strip's backing layer paints over the ruler and the document
             [_scrollView addFloatingSubview:strip forAxis:NSEventGestureAxisVertical];
             if (band == 0) _floatContent = strip; else _sinkContent = strip;
         } else if (!needed && strip) {

@@ -84,6 +84,18 @@
         }
         [m.tracks addObject:t];
     }
+
+    DemoTrack *master = [[DemoTrack alloc] init];   // a sinking track: always visible at the bottom
+    master.name = @"Master";
+    master.sinks = YES;
+    master.height = 40;
+    master.color = [NSColor colorWithCalibratedWhite:0.7 alpha:1];
+    DemoRegion *intro = [[DemoRegion alloc] init];
+    intro.range = JFWTimeRangeMake(0, 12);
+    intro.name = @"Master";
+    intro.seed = seed++;
+    [master.regions addObject:intro];
+    [m.tracks addObject:master];
     return m;
 }
 
