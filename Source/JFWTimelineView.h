@@ -19,6 +19,7 @@
 #import "JFWTimelineItemView.h"
 #import "JFWTimelineRegionView.h"
 #import "JFWTimelineMarkerView.h"
+#import "JFWTimelineTrackHeaderView.h"
 
 NS_ASSUME_NONNULL_BEGIN
 
@@ -77,9 +78,27 @@ NS_ASSUME_NONNULL_BEGIN
 
 @optional
 
+/// Optional track headers: return a configured header view for a track, normally obtained from
+/// -makeViewWithIdentifier:. Implementing this shows the header column to the left of the tracks.
+/// The timeline sets the frame; set title, colour and any custom content here.
+- (nullable JFWTimelineTrackHeaderView *)timelineView:(JFWTimelineView *)timelineView viewForHeaderOfTrack:(NSInteger)track;
+
 /// Height of a track in points. Defaults to -defaultTrackHeight. Return a small value for
-/// tracks that hold markers.
+/// tracks that hold markers. Asked again whenever heights are re-read (a track header resize, or
+/// -noteHeightOfTracksChanged), so it must return the client's current height. Values below 1 pt
+/// are treated as 1.
 - (CGFloat)timelineView:(JFWTimelineView *)timelineView heightOfTrack:(NSInteger)track;
+
+/// Track height resizing is entirely up to the client. If this returns YES, the bottom edge of the
+/// track's header shows a resize cursor and can be dragged. Not implemented means NO.
+- (BOOL)timelineView:(JFWTimelineView *)timelineView canChangeHeightOfTrack:(NSInteger)track;
+
+/// The user is dragging the bottom edge of a track's header. `height` is the track's height when the
+/// drag started plus the pointer's offset (at least 1 pt); it is sent on every drag event. The
+/// timeline does not change the height itself: store it (clamped or not) so that
+/// -timelineView:heightOfTrack: returns it, and the timeline re-reads the heights right after this
+/// call. If you ignore it, the track does not resize.
+- (void)timelineView:(JFWTimelineView *)timelineView didChangeHeight:(CGFloat)height ofTrack:(NSInteger)track;
 
 /// The user is dragging the scrub handle (or clicked in the ruler). The timeline does NOT
 /// move the playhead on its own; call -setCurrentTime: in response.
@@ -136,6 +155,13 @@ didRequestDeleteItemsAtIndexPaths:(NSArray<NSIndexPath *> *)indexPaths;
 
 @property (nonatomic, assign) CGFloat defaultTrackHeight;  // default 80
 @property (nonatomic, assign) CGFloat headerHeight;        // default 40
+
+/// Width of the track header column (shown when the delegate provides header views). The user can
+/// drag the column's right edge; the timeline then sets this property, so bindings and KVO see it.
+/// The value is clamped to [minTrackHeaderWidth, maxTrackHeaderWidth].
+@property (nonatomic, assign) CGFloat trackHeaderWidth;     // default 160
+@property (nonatomic, assign) CGFloat minTrackHeaderWidth;  // default 80
+@property (nonatomic, assign) CGFloat maxTrackHeaderWidth;  // default 400
 /// Minimum scrollable length in seconds when content is shorter. Default 60.
 @property (nonatomic, assign) JFWTime minimumDuration;
 
@@ -144,10 +170,17 @@ didRequestDeleteItemsAtIndexPaths:(NSArray<NSIndexPath *> *)indexPaths;
 
 #pragma mark Reuse
 
-- (void)registerClass:(nullable Class)itemViewClass forIdentifier:(NSString *)identifier;
-- (nullable __kindof JFWTimelineItemView *)makeViewWithIdentifier:(NSString *)identifier;
+/// Registers an NSView subclass (an item view, later also a track header view) for an identifier.
+/// Views are created and recycled like NSTableView cell views, keyed on NSView.identifier.
+- (void)registerClass:(nullable Class)viewClass forIdentifier:(NSString *)identifier;
+- (nullable __kindof NSView *)makeViewWithIdentifier:(NSString *)identifier;
 
 #pragma mark Reloading
+
+/// Re-reads only the track heights (-timelineView:heightOfTrack:) and re-lays out the tracks, items and
+/// headers. Call it after changing a height in code; the header drag calls it for you. Much cheaper
+/// than -reloadData, which re-queries every item.
+- (void)noteHeightOfTracksChanged;
 
 /// Re-queries the data source and rebuilds all visible item views.
 - (void)reloadData;

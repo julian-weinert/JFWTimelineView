@@ -14,6 +14,7 @@
 
 static NSString *const kRegionIdentifier = @"region";
 static NSString *const kMarkerIdentifier = @"marker";
+static NSString *const kHeaderIdentifier = @"trackHeader";
 static const CGFloat kMarkerLaneHeight = 24;
 
 #pragma mark - Placeholder
@@ -215,6 +216,7 @@ static const CGFloat kMarkerLaneHeight = 24;
     zoomSlider.timeline = _timeline;
     [_timeline registerClass:[DemoRegionView class] forIdentifier:kRegionIdentifier];
     [_timeline registerClass:[JFWTimelineMarkerView class] forIdentifier:kMarkerIdentifier];
+    [_timeline registerClass:[JFWTimelineTrackHeaderView class] forIdentifier:kHeaderIdentifier];
     _timeline.delegate = self;
     _timeline.dataSource = self;   // triggers the first reloadData
     [bottom addSubview:_timeline];
@@ -342,8 +344,25 @@ static const CGFloat kMarkerLaneHeight = 24;
     return view;
 }
 
+- (JFWTimelineTrackHeaderView *)timelineView:(JFWTimelineView *)tv viewForHeaderOfTrack:(NSInteger)track {
+    DemoTrack *t = _model.tracks[track];
+    JFWTimelineTrackHeaderView *header = [tv makeViewWithIdentifier:kHeaderIdentifier];
+    header.title = t.name;
+    header.color = t.color;
+    return header;
+}
+
 - (CGFloat)timelineView:(JFWTimelineView *)tv heightOfTrack:(NSInteger)track {
-    return _model.tracks[track].isMarkerLane ? kMarkerLaneHeight : 76;
+    return _model.tracks[track].height;
+}
+
+// Height resizing is the client's job: the timeline reports where the user drags, the model decides.
+- (BOOL)timelineView:(JFWTimelineView *)tv canChangeHeightOfTrack:(NSInteger)track {
+    return !_model.tracks[track].isMarkerLane;
+}
+
+- (void)timelineView:(JFWTimelineView *)tv didChangeHeight:(CGFloat)height ofTrack:(NSInteger)track {
+    _model.tracks[track].height = MIN(MAX(height, 40), 240);
 }
 
 - (void)timelineView:(JFWTimelineView *)tv requestedScrubTime:(JFWTime)time {

@@ -16,9 +16,6 @@ NS_ASSUME_NONNULL_BEGIN
 
 @interface JFWTimelineItemView : NSView
 
-/// Set by the timeline when the view is created through makeViewWithIdentifier:.
-@property (nonatomic, copy, nullable) NSString *reuseIdentifier;
-
 /// Maintained by the timeline: the item this view currently represents.
 @property (nonatomic, strong, nullable) NSIndexPath *indexPath;
 
@@ -34,9 +31,9 @@ NS_ASSUME_NONNULL_BEGIN
 /// move in time. Override to change the default for a view class.
 @property (nonatomic, readonly) BOOL allowsTrackChange;
 
-/// Called right before the view is put in the reuse queue. Reset per-item state here
-/// (call super).
-- (void)prepareForReuse;
+// Reuse uses AppKit's own NSView.identifier (set by the timeline) and -prepareForReuse, which the
+// timeline calls right before the view goes back to the reuse queue. Reset per-item state in your
+// override of -prepareForReuse (call super).
 
 @end
 

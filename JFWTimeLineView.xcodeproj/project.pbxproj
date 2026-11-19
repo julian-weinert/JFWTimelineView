@@ -13,6 +13,7 @@
 		441772740C9E96287D64708A /* main.m in Sources */ = {isa = PBXBuildFile; fileRef = C4E3D27B23B23F8DA94DBCB3 /* main.m */; };
 		5D72F462BA7CBF41D9B6DA5E /* DemoRegionView.m in Sources */ = {isa = PBXBuildFile; fileRef = 4B5C268EA47E9650032FBC65 /* DemoRegionView.m */; };
 		64F512B33D9EAB7F437D11F1 /* Cocoa.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = CD634C503ECBC90CD83136C2 /* Cocoa.framework */; };
+		728CA28DE04A47172BCD57D0 /* JFWTimelineTrackHeaderView.m in Sources */ = {isa = PBXBuildFile; fileRef = C0FD3718099A950626379402 /* JFWTimelineTrackHeaderView.m */; };
 		7F42F942FBF4D076CED5F7DA /* JFWTimelineTypes.m in Sources */ = {isa = PBXBuildFile; fileRef = 16490EE1A6D03F1A4A8FC045 /* JFWTimelineTypes.m */; };
 		86DBB76582D7D073D7112F25 /* DemoModel.m in Sources */ = {isa = PBXBuildFile; fileRef = B7CA57F989584F08535DBB2A /* DemoModel.m */; };
 		9BBE45E303417D8975DBBA0D /* JFWTimelineMarkerView.m in Sources */ = {isa = PBXBuildFile; fileRef = CA94CA4B21022AD6E9DA5FA7 /* JFWTimelineMarkerView.m */; };
@@ -33,6 +34,7 @@
 		99A7E41BAEB6CAF70FF49EF1 /* JFWTimelineTypes.h */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.h; path = JFWTimelineTypes.h; sourceTree = "<group>"; };
 		9A075C561E40CE6AD89F15A9 /* JFWTimelineItemView.m */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.objc; path = JFWTimelineItemView.m; sourceTree = "<group>"; };
 		B7CA57F989584F08535DBB2A /* DemoModel.m */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.objc; path = DemoModel.m; sourceTree = "<group>"; };
+		C0FD3718099A950626379402 /* JFWTimelineTrackHeaderView.m */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.objc; path = JFWTimelineTrackHeaderView.m; sourceTree = "<group>"; };
 		C2CD907AB92EF947F0C6C46A /* JFWTimelineRegionView.h */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.h; path = JFWTimelineRegionView.h; sourceTree = "<group>"; };
 		C4A374DA2DED82C0D697B614 /* JFWTimelineView+Internal.h */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.h; path = "JFWTimelineView+Internal.h"; sourceTree = "<group>"; };
 		C4E3D27B23B23F8DA94DBCB3 /* main.m */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.objc; path = main.m; sourceTree = "<group>"; };
@@ -42,6 +44,7 @@
 		D0573DCE2F40C4D5AB091764 /* JFWTimelineView.h */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.h; path = JFWTimelineView.h; sourceTree = "<group>"; };
 		D34C3492F793F3F6EE788A05 /* AppDelegate.h */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.h; path = AppDelegate.h; sourceTree = "<group>"; };
 		DEA5C3E37C4E9EEC9AF09A66 /* JFWTimelineItemView.h */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.h; path = JFWTimelineItemView.h; sourceTree = "<group>"; };
+		E06E8DF233E47689155EF946 /* JFWTimelineTrackHeaderView.h */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.h; path = JFWTimelineTrackHeaderView.h; sourceTree = "<group>"; };
 		EF07FE067CB23A4F6F080A2D /* JFWTimelineRegionView.m */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.objc; path = JFWTimelineRegionView.m; sourceTree = "<group>"; };
 		FCE2C24C25CF50AD155D6F59 /* JFWTimeLineDemo.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = JFWTimeLineDemo.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		FD817840C351E34DF1EC911E /* QuartzCore.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = QuartzCore.framework; path = Platforms/MacOSX.platform/Developer/SDKs/MacOSX26.0.sdk/System/Library/Frameworks/QuartzCore.framework; sourceTree = DEVELOPER_DIR; };
@@ -101,6 +104,8 @@
 				9A075C561E40CE6AD89F15A9 /* JFWTimelineItemView.m */,
 				7F080E00486AD008E3E2E7EB /* JFWTimelineMarkerView.h */,
 				CA94CA4B21022AD6E9DA5FA7 /* JFWTimelineMarkerView.m */,
+				E06E8DF233E47689155EF946 /* JFWTimelineTrackHeaderView.h */,
+				C0FD3718099A950626379402 /* JFWTimelineTrackHeaderView.m */,
 			);
 			path = Source;
 			sourceTree = "<group>";
@@ -206,6 +211,7 @@
 				441772740C9E96287D64708A /* main.m in Sources */,
 				401DB00F10ECDC32706AA617 /* JFWTimelineItemView.m in Sources */,
 				9BBE45E303417D8975DBBA0D /* JFWTimelineMarkerView.m in Sources */,
+				728CA28DE04A47172BCD57D0 /* JFWTimelineTrackHeaderView.m in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
