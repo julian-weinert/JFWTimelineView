@@ -18,6 +18,9 @@ static inline CGFloat JFWRulerLabelRowHeight(CGFloat headerHeight) { return roun
 /// Called by the header while the scrub handle is dragged. `x` is in header coordinates.
 /// Snaps to nearby item edges unless Option is held (or snapsToGrid is off).
 - (void)scrubToHeaderX:(CGFloat)x modifierFlags:(NSEventModifierFlags)flags;
+/// Called by the header while the end marker's handle is dragged. `x` is the position of the marker's
+/// line in header coordinates (the handle's grab offset already applied).
+- (void)dragEndMarkerToHeaderX:(CGFloat)x modifierFlags:(NSEventModifierFlags)flags;
 - (NSString *)labelForTime:(JFWTime)time majorStep:(JFWTime)major;
 @end
 

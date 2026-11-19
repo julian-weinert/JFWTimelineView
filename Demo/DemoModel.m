@@ -48,6 +48,7 @@
         {"Track 3", 0.10, 0.65, 0.95},
     };
     DemoModel *m = [[DemoModel alloc] init];
+    m.songDuration = 40;
     srand48(7);
     NSUInteger seed = 1;
 

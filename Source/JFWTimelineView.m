@@ -183,6 +183,10 @@ typedef NS_ENUM(NSInteger, JFWDragMode) {
     NSInteger _heightDragTrack;                   // track whose header bottom edge is being dragged, or -1
     CGFloat _heightDragStartY, _heightDragStartHeight;
     CALayer *_playheadLine;   // 1 pt line, a sublayer of the document view, above the item layers
+    CALayer *_endLine;        // end marker: a 1 pt line and a dimmed area beyond it, between the items and the playhead
+    CALayer *_endShade;
+    BOOL _endMarkerEnabled;   // the client lets the user change the duration (re-read on reload / noteDurationChanged)
+    JFWTime _endMarkerTime;
 
     NSMutableArray<JFWTrackCache *> *_tracks;
     CGFloat _totalHeight;
@@ -304,6 +308,17 @@ static const CGFloat kScrubSnapPixels = 8;   // how close (in points) the scrub 
     _playheadLine.zPosition = 1;   // above the item views' layers
     [_content.layer addSublayer:_playheadLine];
 
+    _endShade = [CALayer layer];
+    _endShade.backgroundColor = [NSColor colorWithWhite:0 alpha:0.35].CGColor;
+    _endShade.zPosition = 0.5;   // above the items, below the end line and the playhead
+    _endShade.hidden = YES;
+    _endLine = [CALayer layer];
+    _endLine.backgroundColor = [NSColor colorWithWhite:0.75 alpha:0.9].CGColor;
+    _endLine.zPosition = 0.6;
+    _endLine.hidden = YES;
+    [_content.layer addSublayer:_endShade];
+    [_content.layer addSublayer:_endLine];
+
     [[NSNotificationCenter defaultCenter] addObserver:self
                                              selector:@selector(clipViewBoundsDidChange:)
                                                  name:NSViewBoundsDidChangeNotification
@@ -339,6 +354,7 @@ static const CGFloat kScrubSnapPixels = 8;   // how close (in points) the scrub 
     [self updateVisibleItems];
     [self updateVisibleTrackHeaders];
     [self updatePlayheadPosition];
+    [self updateEndMarker];
     _inLayout = NO;
 }
 
@@ -380,7 +396,10 @@ static const CGFloat kScrubSnapPixels = 8;   // how close (in points) the scrub 
 
 - (void)updateContentSize {
     NSSize viewport = _scrollView.contentSize;
-    CGFloat w = MAX(viewport.width, ceil([self documentDuration] * _pixelsPerSecond));
+    // With the end marker, the extent reaches a quarter of the viewport past the end so the handle can be
+    // dragged right even when scrolled to the end; without it the width is just the duration.
+    CGFloat headroom = _endMarkerEnabled ? ceil(viewport.width * 0.25) : 0;
+    CGFloat w = MAX(viewport.width, ceil([self documentDuration] * _pixelsPerSecond) + headroom);
     CGFloat h = MAX(viewport.height, _totalHeight);
     NSSize cur = _content.frame.size;
     if (cur.width != w || cur.height != h) {
@@ -391,6 +410,7 @@ static const CGFloat kScrubSnapPixels = 8;   // how close (in points) the scrub 
 - (void)clipViewBoundsDidChange:(NSNotification *)note {
     [_header setNeedsDisplay:YES];
     [self updatePlayheadPosition];
+    [self updateEndMarker];
     [self updateVisibleItems];
     if (_headersEnabled && _scrollView.contentView.bounds.origin.y != _lastHeaderOffsetY) {   // vertical scroll
         _lastHeaderOffsetY = _scrollView.contentView.bounds.origin.y;
@@ -583,6 +603,7 @@ static const CGFloat kScrubSnapPixels = 8;   // how close (in points) the scrub 
     _header.needsDisplay = YES;
     [self updateVisibleItems];
     [self updatePlayheadPosition];
+    [self updateEndMarker];
 }
 
 - (JFWTimeRange)visibleTimeRange {
@@ -822,7 +843,58 @@ static const NSUInteger kMinimumPoolSize = 48;
     [self updateVisibleItems];
     [self updateVisibleTrackHeaders];
     [self updatePlayheadPosition];
+    [self updateEndMarker];
     [_headerDoc.window invalidateCursorRectsForView:_headerDoc];
+}
+
+/// Re-reads whether the user may change the duration and what it is.
+- (void)refreshEndMarkerState {
+    id<JFWTimelineViewDataSource> ds = _dataSource;
+    _endMarkerEnabled = [ds respondsToSelector:@selector(durationOfTimelineView:)]
+        && [ds respondsToSelector:@selector(canChangeDurationOfTimelineView:)]
+        && [ds canChangeDurationOfTimelineView:self];
+    _endMarkerTime = _endMarkerEnabled ? MAX([ds durationOfTimelineView:self], 0) : 0;
+}
+
+- (void)noteDurationChanged {
+    [self refreshEndMarkerState];
+    [self updateContentSize];
+    [self updateEndMarker];
+}
+
+/// Positions the end marker: the line and the dimmed area in the document (layers, no animations)
+/// and the handle in the ruler. Nothing is shown unless the client lets the user change the duration.
+- (void)updateEndMarker {
+    CGFloat x = 0;
+    [CATransaction begin];
+    [CATransaction setDisableActions:YES];
+    _endLine.hidden = _endShade.hidden = !_endMarkerEnabled;
+    if (_endMarkerEnabled) {
+        x = floor(_endMarkerTime * _pixelsPerSecond);   // the line's pixel column, content coordinates
+        const CGFloat h = _content.frame.size.height, w = _content.frame.size.width;
+        _endLine.frame = CGRectMake(x, 0, 1, h);
+        _endShade.frame = CGRectMake(x + 1, 0, MAX(w - x - 1, 0), h);
+    }
+    [CATransaction commit];
+    [_header setEndMarkerX:_endMarkerEnabled ? x - self.scrollOffsetX : NAN];
+}
+
+/// The user drags the end marker's handle in the ruler. Like the scrub, dragging past the edges scrolls
+/// the view; the client owns the result (see -timelineView:didChangeDuration:).
+- (void)dragEndMarkerToHeaderX:(CGFloat)x modifierFlags:(NSEventModifierFlags)flags {
+    id<JFWTimelineViewDataSource> ds = _dataSource;
+    if (!_endMarkerEnabled || ![ds respondsToSelector:@selector(timelineView:didChangeDuration:)]) return;
+    const CGFloat vw = _scrollView.contentSize.width;
+    const BOOL scrollingByDrag = (x < 0 || x > vw);
+    if (scrollingByDrag) {
+        [self scrollToOffsetX:self.scrollOffsetX + (x < 0 ? x : x - vw) * 0.5];
+        x = MIN(MAX(x, 0), vw);
+    }
+    JFWTime t = MAX(0, [self timeForX:x + self.scrollOffsetX]);
+    BOOL hit;
+    if (_snapsToGrid && !scrollingByDrag && !(flags & NSEventModifierFlagOption)) t = [self snappedEdge:t enabled:YES hit:&hit];
+    [ds timelineView:self didChangeDuration:t];
+    [self noteDurationChanged];
 }
 
 - (void)reloadData {
@@ -832,6 +904,7 @@ static const NSUInteger kMinimumPoolSize = 48;
     [_visibleHeaders removeAllObjects];
     [self cancelDragState];
     [self refreshHeadersEnabled];
+    [self refreshEndMarkerState];
 
     [self rebuildCache];
 
@@ -849,6 +922,7 @@ static const NSUInteger kMinimumPoolSize = 48;
     [self updateVisibleItems];
     [self updateVisibleTrackHeaders];
     [self updatePlayheadPosition];
+    [self updateEndMarker];
 }
 
 - (void)reloadItemAtIndexPath:(NSIndexPath *)indexPath {

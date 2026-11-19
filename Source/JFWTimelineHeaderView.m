@@ -8,12 +8,17 @@
 #import "JFWTimelineView+Internal.h"
 
 static const CGFloat kHandleWidth = 17;   // odd: the 1 pt line is the centre pixel, 8 pt on each side
+static const CGFloat kEndHandleWidth = 14;   // the end marker's handle, in the label row, just left of its line
 
 @implementation JFWTimelineHeaderView {
     CAShapeLayer *_handle;   // the playhead handle: a wide shield in the ruler's lower row, tip on its bottom edge
     CGFloat _playheadX;      // x of the playhead's pixel column, header coordinates
     CGFloat _handleHeight;   // height and orientation the handle's path was built for
     BOOL _handleFlipped;
+    CAShapeLayer *_endHandle;   // the end marker's handle
+    CGFloat _endX;              // the end marker's line, header coordinates; NAN = not shown
+    BOOL _draggingEnd;
+    CGFloat _endGrabOffset;     // pointer to line, at mouse-down, so the handle does not jump
 }
 
 - (instancetype)initWithFrame:(NSRect)frameRect {
@@ -26,6 +31,16 @@ static const CGFloat kHandleWidth = 17;   // odd: the 1 pt line is the centre pi
         _handle.lineWidth = 1;
         _handle.zPosition = 1;
         [self.layer addSublayer:_handle];
+
+        _endX = NAN;
+        _endHandle = [CAShapeLayer layer];
+        _endHandle.fillColor = [NSColor colorWithWhite:0.72 alpha:1].CGColor;
+        _endHandle.fillRule = kCAFillRuleEvenOdd;   // the grip lines are holes
+        _endHandle.strokeColor = [NSColor colorWithWhite:0 alpha:0.4].CGColor;
+        _endHandle.lineWidth = 1;
+        _endHandle.zPosition = 1;
+        _endHandle.hidden = YES;
+        [self.layer addSublayer:_endHandle];
     }
     return self;
 }
@@ -37,6 +52,57 @@ static const CGFloat kHandleWidth = 17;   // odd: the 1 pt line is the centre pi
 
 - (void)resizeSubviewsWithOldSize:(NSSize)oldSize {
     [self layoutHandle];
+    [self layoutEndHandle];
+}
+
+- (void)setEndMarkerX:(CGFloat)x {
+    if (isnan(x) ? isnan(_endX) : _endX == x) return;
+    _endX = x;
+    [self layoutEndHandle];
+    [self.window invalidateCursorRectsForView:self];   // the handle's cursor rect follows it
+}
+
+/// The end handle's frame in header coordinates: the label row, its right edge at the end line.
+- (NSRect)endHandleRect {
+    return NSMakeRect(_endX + 1 - kEndHandleWidth, 0, kEndHandleWidth, JFWRulerLabelRowHeight(self.bounds.size.height) - 1);
+}
+
+/// Where the user can grab the handle (a little generous).
+- (NSRect)endHandleHitRect {
+    return NSInsetRect([self endHandleRect], -2, 0);
+}
+
+- (void)layoutEndHandle {
+    const BOOL shown = !isnan(_endX) && _endX > -kEndHandleWidth && _endX < self.bounds.size.width + kEndHandleWidth;
+    const NSRect r = [self endHandleRect];
+    const BOOL down = [self layerYRunsDown];
+    [CATransaction begin];
+    [CATransaction setDisableActions:YES];
+    _endHandle.hidden = !shown;
+    if (shown) {
+        // The label row is the top of the header: layer y = 0 when the layer's y axis runs down, else the far end.
+        _endHandle.frame = CGRectMake(r.origin.x, down ? 0 : self.bounds.size.height - r.size.height, r.size.width, r.size.height);
+        CGMutablePathRef path = CGPathCreateMutable();
+        const CGFloat w = r.size.width, h = r.size.height, rad = 3;
+        // rounded on the left (the side facing the song), square on the right where the line continues
+        CGPathMoveToPoint(path, NULL, w, 0.5);
+        CGPathAddLineToPoint(path, NULL, rad + 0.5, 0.5);
+        CGPathAddArcToPoint(path, NULL, 0.5, 0.5, 0.5, rad + 0.5, rad);
+        CGPathAddLineToPoint(path, NULL, 0.5, h - rad - 0.5);
+        CGPathAddArcToPoint(path, NULL, 0.5, h - 0.5, rad + 0.5, h - 0.5, rad);
+        CGPathAddLineToPoint(path, NULL, w, h - 0.5);
+        CGPathCloseSubpath(path);
+        CGPathAddRect(path, NULL, CGRectMake(w - 8, 4, 1, MAX(h - 8, 2)));   // two grip lines as holes
+        CGPathAddRect(path, NULL, CGRectMake(w - 5, 4, 1, MAX(h - 8, 2)));
+        _endHandle.path = path;
+        CGPathRelease(path);
+    }
+    [CATransaction commit];
+}
+
+- (void)resetCursorRects {
+    [super resetCursorRects];
+    if (!isnan(_endX)) [self addCursorRect:NSIntersectionRect([self endHandleHitRect], self.bounds) cursor:[NSCursor resizeLeftRightCursor]];
 }
 
 /// Whether the header layer's y axis runs downward on screen. For a flipped view it normally matches
@@ -149,7 +215,27 @@ static const CGFloat kHandleWidth = 17;   // odd: the 1 pt line is the centre pi
     [self.timelineView scrubToHeaderX:p.x modifierFlags:event.modifierFlags];
 }
 
-- (void)mouseDown:(NSEvent *)event    { [self scrubWithEvent:event]; }
-- (void)mouseDragged:(NSEvent *)event { [self scrubWithEvent:event]; }
+- (void)mouseDown:(NSEvent *)event {
+    const NSPoint p = [self convertPoint:event.locationInWindow fromView:nil];
+    _draggingEnd = !isnan(_endX) && NSPointInRect(p, [self endHandleHitRect]);   // the handle wins over a scrub
+    if (_draggingEnd) {
+        _endGrabOffset = _endX - p.x;
+    } else {
+        [self scrubWithEvent:event];
+    }
+}
+
+- (void)mouseDragged:(NSEvent *)event {
+    if (_draggingEnd) {
+        const NSPoint p = [self convertPoint:event.locationInWindow fromView:nil];
+        [self.timelineView dragEndMarkerToHeaderX:p.x + _endGrabOffset modifierFlags:event.modifierFlags];
+    } else {
+        [self scrubWithEvent:event];
+    }
+}
+
+- (void)mouseUp:(NSEvent *)event {
+    _draggingEnd = NO;
+}
 
 @end
