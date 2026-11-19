@@ -82,26 +82,9 @@ typedef NS_ENUM(NSInteger, JFWDragMode) {
 - (void)contentSelectAll;
 - (void)contentDeleteSelection;
 - (void)contentAddCursorRects;
-- (void)contentMouseMoved:(NSEvent *)event;
 @end
 
-@implementation JFWTimelineContentView {
-    NSTrackingArea *_tracking;
-}
-
-/// Mouse-moved tracking re-asserts the resize cursor inside an edge zone. Cursor rects alone
-/// proved fragile inside an NSSplitView, whose own cursor handling can set the arrow again
-/// right after ours.
-- (void)updateTrackingAreas {
-    [super updateTrackingAreas];
-    if (_tracking) [self removeTrackingArea:_tracking];
-    _tracking = [[NSTrackingArea alloc] initWithRect:NSZeroRect
-                                             options:NSTrackingMouseMoved | NSTrackingActiveInKeyWindow | NSTrackingInVisibleRect
-                                               owner:self
-                                            userInfo:nil];
-    [self addTrackingArea:_tracking];
-}
-- (void)mouseMoved:(NSEvent *)e { [self.owner contentMouseMoved:e]; }
+@implementation JFWTimelineContentView
 
 - (BOOL)isFlipped { return YES; }
 - (BOOL)isOpaque { return YES; }
@@ -110,8 +93,7 @@ typedef NS_ENUM(NSInteger, JFWDragMode) {
 
 - (void)drawRect:(NSRect)dirtyRect { [self.owner drawContentInRect:dirtyRect]; }
 
-/// Resize cursors are cursor rects (AppKit keeps them in sync with the mouse) rather than
-/// being set from mouseMoved:, which AppKit can override at any time.
+/// The resize cursor over item edges is a standard cursor rect; the owner supplies the rects.
 - (void)resetCursorRects {
     [super resetCursorRects];
     [self.owner contentAddCursorRects];
@@ -272,7 +254,6 @@ static const CGFloat kPlayheadGroupWidth = 17;   // odd: the 1 pt line is the ce
     BOOL _clickCollapsesSelection;
 
     BOOL _inLayout;
-    NSUInteger _lastCursorItemCount;
 
     // Zoom session (pivot chosen once when zooming begins)
     BOOL _zoomSessionActive;
@@ -854,8 +835,7 @@ static const CGFloat kScrubSnapPixels = 8;   // how close (in points) the scrub 
         NSRect f = [self viewFrameForExactFrame:[self contentFrameForPath:p]];
         if (!NSEqualRects(v.frame, f)) { v.frame = f; framesChanged = YES; }
     }];
-    if (framesChanged || gone.count || needed.count != _lastCursorItemCount) [self invalidateItemCursors];
-    _lastCursorItemCount = needed.count;
+    if (framesChanged || gone.count) [self invalidateItemCursors];   // cursor rects follow the item frames
 }
 
 /// Resizable items (regions) go below the fixed ones (markers), so markers are never hidden.
@@ -1103,18 +1083,6 @@ static const CGFloat kScrubSnapPixels = 8;   // how close (in points) the scrub 
     }
 }
 
-/// Sets the resize cursor when the pointer is in an edge zone; never sets the arrow (the cursor
-/// rects take the cursor back when the pointer leaves the zone).
-- (void)contentMouseMoved:(NSEvent *)event {
-    NSPoint p = [_content convertPoint:event.locationInWindow fromView:nil];
-    JFWTimelineItemView *hit = [self itemViewAtContentPoint:p];
-    if (!hit) return;
-    JFWDragMode mode = [self dragModeForPoint:p inView:hit];
-    if (mode == JFWDragModeResizeLeft || mode == JFWDragModeResizeRight) {
-        [[NSCursor resizeLeftRightCursor] set];
-    }
-}
-
 - (void)invalidateItemCursors {
     [_content.window invalidateCursorRectsForView:_content];
 }
@@ -1207,9 +1175,6 @@ static const CGFloat kScrubSnapPixels = 8;   // how close (in points) the scrub 
         }
     }
 
-    if (_dragMode == JFWDragModeResizeLeft || _dragMode == JFWDragModeResizeRight) {
-        [[NSCursor resizeLeftRightCursor] set];   // the pointer may leave the cursor rect while dragging
-    }
     BOOL snap = _snapsToGrid && !(event.modifierFlags & NSEventModifierFlagOption);
     JFWTime dt = dx / _pixelsPerSecond;
 
