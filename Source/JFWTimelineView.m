@@ -60,7 +60,9 @@ typedef NS_ENUM(NSInteger, JFWDragMode) {
 @property (nonatomic) NSInteger origTrack;
 @property (nonatomic) JFWTimeRange curRange;
 @property (nonatomic) NSInteger curTrack;
-@property (nonatomic) BOOL fixedTrack;   // keeps its track while the rest of the selection changes tracks
+@property (nonatomic) BOOL fixedTrack;        // by default (the view's say) the item never changes track
+@property (nonatomic) NSInteger askedTrack;   // last track the data source was asked about, and its answer
+@property (nonatomic) BOOL askedAnswer;
 @end
 @implementation JFWDragItem
 @end
@@ -482,14 +484,10 @@ static const CGFloat kScrubSnapPixels = 8;   // how close (in points) the scrub 
     return NSMakeRect(x0, c->y + kItemVerticalInset, x1 - x0, MAX(c->height - 2 * kItemVerticalInset, 1));
 }
 
-/// Whether the item must keep its track when dragged. The data source decides if it implements
-/// -timelineView:canChangeTrackOfItemAtIndexPath:. Otherwise the item's view does: the visible view
-/// directly, or for an item that is not on screen, what its view said the last time it was shown.
+/// Whether the item's view keeps it in its track by default: the visible view directly, or for an item
+/// that is not on screen, what its view said the last time it was shown. The data source can override
+/// this per target track (see -canMoveDragItem:toTrack:).
 - (BOOL)fixedTrackForPath:(NSIndexPath *)path {
-    id<JFWTimelineViewDataSource> ds = _dataSource;
-    if ([ds respondsToSelector:@selector(timelineView:canChangeTrackOfItemAtIndexPath:)]) {
-        return ![ds timelineView:self canChangeTrackOfItemAtIndexPath:path];
-    }
     JFWTimelineItemView *v = _visibleViews[path];
     if (v) return !v.allowsTrackChange;
     NSInteger t = path.track, i = path.item;
@@ -501,6 +499,23 @@ static const CGFloat kScrubSnapPixels = 8;   // how close (in points) the scrub 
     NSInteger t = path.track, i = path.item;
     if (t < 0 || t >= (NSInteger)_tracks.count || i < 0 || i >= _tracks[t]->count) return;
     _tracks[t]->entries[_tracks[t]->positionForIndex[i]].fixedTrack = fixed;
+}
+
+/// Whether a dragged item may land in `track`: the data source decides if it implements
+/// -timelineView:canMoveItemAtIndexPath:toTrack:, otherwise the item's view does. Its own track is
+/// always fine. The answer is remembered, so the data source is asked again only when the track the
+/// pointer proposes for this item changes.
+- (BOOL)canMoveDragItem:(JFWDragItem *)item toTrack:(NSInteger)track {
+    if (track == item.origTrack) return YES;
+    if (track < 0 || track >= (NSInteger)_tracks.count) return NO;
+    if (item.askedTrack == track) return item.askedAnswer;
+    id<JFWTimelineViewDataSource> ds = _dataSource;
+    BOOL ok = [ds respondsToSelector:@selector(timelineView:canMoveItemAtIndexPath:toTrack:)]
+        ? [ds timelineView:self canMoveItemAtIndexPath:item.path toTrack:track]
+        : !item.fixedTrack;
+    item.askedTrack = track;
+    item.askedAnswer = ok;
+    return ok;
 }
 
 - (BOOL)cachedRange:(JFWTimeRange *)outRange forPath:(NSIndexPath *)path {
@@ -1019,6 +1034,7 @@ static const CGFloat kScrubSnapPixels = 8;   // how close (in points) the scrub 
         item.origRange = item.curRange = r;
         item.origTrack = item.curTrack = ip.track;
         item.fixedTrack = [self fixedTrackForPath:ip];
+        item.askedTrack = -1;   // not asked yet
         [order addObject:item];
         byPath[ip] = item;
         if ([ip isEqual:path]) _dragAnchor = item;
@@ -1074,13 +1090,7 @@ static const CGFloat kScrubSnapPixels = 8;   // how close (in points) the scrub 
     switch (_dragMode) {
         case JFWDragModeMove: {
             JFWTime minStart = INFINITY;
-            NSInteger minTrack = NSIntegerMax, maxTrack = NSIntegerMin;   // over the items that may change track
-            for (JFWDragItem *it in _dragOrder) {
-                minStart = MIN(minStart, it.origRange.start);
-                if (it.fixedTrack) continue;
-                minTrack = MIN(minTrack, it.origTrack);
-                maxTrack = MAX(maxTrack, it.origTrack);
-            }
+            for (JFWDragItem *it in _dragOrder) minStart = MIN(minStart, it.origRange.start);
             // Snap the anchor item (its start or its end, whichever is closer to a target), move the
             // others by the same delta.
             JFWTime anchorStart = _dragAnchor.origRange.start;
@@ -1096,17 +1106,27 @@ static const CGFloat kScrubSnapPixels = 8;   // how close (in points) the scrub 
             }
             delta = MAX(delta, -minStart);
 
+            // The pointer proposes a track shift for the whole group. Items that may not go where the
+            // pointer is stay in their track and do not limit the others; the shift is clamped so the
+            // rest stay on existing tracks.
             NSInteger trackDelta = 0;
-            if ([self canMoveAcrossTracks] && minTrack <= maxTrack) {
-                NSInteger now = [self trackIndexAtY:p.y];
-                NSInteger start = [self trackIndexAtY:_dragStart.y];
-                trackDelta = now - start;
-                trackDelta = MAX(trackDelta, -minTrack);
-                trackDelta = MIN(trackDelta, (NSInteger)_tracks.count - 1 - maxTrack);
+            if ([self canMoveAcrossTracks]) {
+                const NSInteger last = (NSInteger)_tracks.count - 1;
+                const NSInteger raw = [self trackIndexAtY:p.y] - [self trackIndexAtY:_dragStart.y];
+                NSInteger lo = NSIntegerMax, hi = NSIntegerMin;
+                if (raw != 0) {
+                    for (JFWDragItem *it in _dragOrder) {
+                        if (![self canMoveDragItem:it toTrack:MIN(MAX(it.origTrack + raw, 0), last)]) continue;
+                        lo = MIN(lo, it.origTrack);
+                        hi = MAX(hi, it.origTrack);
+                    }
+                }
+                if (lo <= hi) trackDelta = MIN(MAX(raw, -lo), last - hi);
             }
             for (JFWDragItem *it in _dragOrder) {
                 it.curRange = JFWTimeRangeMake(it.origRange.start + delta, it.origRange.duration);
-                it.curTrack = it.fixedTrack ? it.origTrack : it.origTrack + trackDelta;
+                const NSInteger target = it.origTrack + trackDelta;
+                it.curTrack = (trackDelta != 0 && [self canMoveDragItem:it toTrack:target]) ? target : it.origTrack;
             }
             break;
         }

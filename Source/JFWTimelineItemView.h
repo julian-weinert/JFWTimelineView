@@ -30,7 +30,7 @@ NS_ASSUME_NONNULL_BEGIN
 @property (nonatomic, readonly, getter=isResizable) BOOL resizable;
 
 /// Whether the user may drag the item to another track when the data source does not say
-/// (-timelineView:canChangeTrackOfItemAtIndexPath:). Default YES; markers return NO, so they only
+/// (-timelineView:canMoveItemAtIndexPath:toTrack:). Default YES; markers return NO, so they only
 /// move in time. Override to change the default for a view class.
 @property (nonatomic, readonly) BOOL allowsTrackChange;
 
