@@ -24,6 +24,7 @@
 }
 
 - (void)prepareForReuse {
+    [super prepareForReuse];
     self.indexPath = nil;
     _selected = NO;
     self.needsDisplay = YES;

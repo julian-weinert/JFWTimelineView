@@ -137,7 +137,7 @@ typedef NS_ENUM(NSInteger, JFWDragMode) {
 
     NSMutableDictionary<NSIndexPath *, JFWTimelineItemView *> *_visibleViews;
     NSMutableDictionary<NSString *, Class> *_registeredClasses;
-    NSMutableDictionary<NSString *, NSMutableArray<JFWTimelineItemView *> *> *_reuseQueues;
+    NSMutableDictionary<NSString *, NSMutableArray<NSView *> *> *_reuseQueues;
     NSMutableSet<NSIndexPath *> *_selection;
 
     JFWDragMode _dragMode;
@@ -568,14 +568,14 @@ static const CGFloat kScrubSnapPixels = 8;   // how close (in points) the scrub 
 
 #pragma mark Reuse
 
-- (void)registerClass:(Class)regionViewClass forIdentifier:(NSString *)identifier {
-    if (regionViewClass) _registeredClasses[identifier] = regionViewClass;
+- (void)registerClass:(Class)viewClass forIdentifier:(NSString *)identifier {
+    if (viewClass) _registeredClasses[identifier] = viewClass;
     else [_registeredClasses removeObjectForKey:identifier];
 }
 
-- (JFWTimelineItemView *)makeViewWithIdentifier:(NSString *)identifier {
+- (NSView *)makeViewWithIdentifier:(NSString *)identifier {
     NSMutableArray *queue = _reuseQueues[identifier];
-    JFWTimelineItemView *view = queue.lastObject;
+    NSView *view = queue.lastObject;
     if (view) {
         [queue removeLastObject];
         view.hidden = NO;
@@ -584,13 +584,13 @@ static const CGFloat kScrubSnapPixels = 8;   // how close (in points) the scrub 
     Class cls = _registeredClasses[identifier];
     if (!cls) return nil;
     view = [[cls alloc] initWithFrame:NSMakeRect(0, 0, 10, 10)];
-    view.reuseIdentifier = identifier;
+    view.identifier = identifier;
     return view;
 }
 
-- (void)recycleView:(JFWTimelineItemView *)view {
+- (void)recycleView:(NSView *)view {
     [view prepareForReuse];
-    NSString *ident = view.reuseIdentifier;
+    NSString *ident = view.identifier;
     if (!ident) {
         [view removeFromSuperview];
         return;

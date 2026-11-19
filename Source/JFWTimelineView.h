@@ -144,8 +144,10 @@ didRequestDeleteItemsAtIndexPaths:(NSArray<NSIndexPath *> *)indexPaths;
 
 #pragma mark Reuse
 
-- (void)registerClass:(nullable Class)itemViewClass forIdentifier:(NSString *)identifier;
-- (nullable __kindof JFWTimelineItemView *)makeViewWithIdentifier:(NSString *)identifier;
+/// Registers an NSView subclass (an item view, later also a track header view) for an identifier.
+/// Views are created and recycled like NSTableView cell views, keyed on NSView.identifier.
+- (void)registerClass:(nullable Class)viewClass forIdentifier:(NSString *)identifier;
+- (nullable __kindof NSView *)makeViewWithIdentifier:(NSString *)identifier;
 
 #pragma mark Reloading
 
