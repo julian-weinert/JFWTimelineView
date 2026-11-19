@@ -110,7 +110,9 @@ static const CGFloat kEndHandleWidth = 16;   // the end marker's handle: an arro
 
 - (void)resetCursorRects {
     [super resetCursorRects];
-    if (!isnan(_endX)) [self addCursorRect:NSIntersectionRect([self endHandleHitRect], self.bounds) cursor:[NSCursor resizeLeftRightCursor]];
+    if (isnan(_endX)) return;
+    const NSRect visible = NSIntersectionRect([self endHandleHitRect], self.bounds);
+    if (!NSIsEmptyRect(visible)) [self addCursorRect:visible cursor:[NSCursor resizeLeftRightCursor]];   // nothing while scrolled out of view
 }
 
 /// Whether the header layer's y axis runs downward on screen. For a flipped view it normally matches
