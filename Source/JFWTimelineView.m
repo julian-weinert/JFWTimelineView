@@ -249,11 +249,6 @@ static const CGFloat kScrubSnapPixels = 8;   // how close (in points) the scrub 
 
 - (BOOL)isFlipped { return YES; }
 
-- (void)drawRect:(NSRect)dirtyRect {
-    [[NSColor colorWithWhite:0.19 alpha:1] setFill];
-    NSRectFill(dirtyRect);
-}
-
 #pragma mark Layout
 
 /// Subviews are laid out by hand (autoresizesSubviews is off), on every size change.
