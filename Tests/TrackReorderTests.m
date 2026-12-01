@@ -159,36 +159,46 @@
     CHECK([_ds.names isEqual:(@[ @"F2", @"F1", @"A", @"B", @"C" ])], "model: %@", _ds.names);
 }
 
-- (void)testTheInsertionLineIsShownWhileDraggingAndGoneAfter {
+/// While dragging, whole tracks move: the lifted one follows the pointer, translucent and above the others, and the
+/// tracks between its old and its new place slide apart. Headers and items move together.
+- (void)testTheWholeTrackMovesWhileDragging {
     [self setUpNames:@[ @"A", @"B", @"C", @"D" ]];
     NSView *doc = [self headerDocForBand:1];
-    NSView *(^guide)(NSView *) = ^NSView *(NSView *parent) {
-        for (NSView *v in parent.subviews) if ([NSStringFromClass(v.class) isEqualToString:@"JFWReorderGuideView"]) return v;
-        return nil;
-    };
+    NSView *tracks = _timeline.scrollView.documentView;
     NSPoint a = [doc convertPoint:NSMakePoint(40, 25) toView:nil], b = [doc convertPoint:NSMakePoint(40, 140) toView:nil];
     [doc mouseDown:JFWMouseEvent(NSEventTypeLeftMouseDown, a, _window, 0)];
-    CHECK(guide(doc) == nil, "nothing before the drag starts");
     [doc mouseDragged:JFWMouseEvent(NSEventTypeLeftMouseDragged, b, _window, 0)];
-    NSView *gc = guide(_timeline.scrollView.documentView);
-    CHECK(guide(doc) == nil, "no line in the header column: the headers make room themselves");
-    CHECK(gc && fabs(gc.frame.origin.y - 149) < 0.5 && gc.frame.size.height == 2, "the line in the tracks at the boundary 150: %@", gc ? NSStringFromRect(gc.frame) : @"none");
-    NSMutableDictionary<NSNumber *, JFWTimelineTrackHeaderView *> *byTrack = [NSMutableDictionary dictionary];
-    for (JFWTimelineTrackHeaderView *h in doc.subviews) if ([h isKindOfClass:[JFWTimelineTrackHeaderView class]]) byTrack[@(h.track)] = h;
-    CHECK(byTrack[@0].frame.origin.y == 115 && byTrack[@0].alphaValue < 1, "the pressed header follows the pointer, semi-transparent: %@ alpha %.2f", NSStringFromRect(byTrack[@0].frame), byTrack[@0].alphaValue);
-    CHECK(doc.subviews.lastObject == byTrack[@0], "above the others");
-    CHECK(byTrack[@1].frame.origin.y == 0 && byTrack[@2].frame.origin.y == 50 && byTrack[@3].frame.origin.y == 150,
-          "tracks 1 and 2 slid up to make room at 100..150: %.0f %.0f %.0f", byTrack[@1].frame.origin.y, byTrack[@2].frame.origin.y, byTrack[@3].frame.origin.y);
-    CHECK(byTrack[@1].alphaValue == 1, "the others stay opaque");
-    // Dragging back above its own row closes the gap again.
+    NSMutableDictionary<NSNumber *, JFWTimelineTrackHeaderView *> *header = [NSMutableDictionary dictionary];
+    for (JFWTimelineTrackHeaderView *h in doc.subviews) if ([h isKindOfClass:[JFWTimelineTrackHeaderView class]]) header[@(h.track)] = h;
+    NSView *(^item)(NSInteger) = ^NSView *(NSInteger t) { return [self->_timeline viewForItemAtIndexPath:[self path:t]]; };
+    // The pointer went 115 pt down (grabbed at 25, now at 140): the lifted header is at 115; tracks 1 and 2 slid up by 50.
+    CHECK(header[@0].frame.origin.y == 115 && header[@0].alphaValue < 1, "lifted header follows the pointer, semi-transparent: %@ %.2f", NSStringFromRect(header[@0].frame), header[@0].alphaValue);
+    CHECK(fabs(item(0).frame.origin.y - (115 + 2)) < 0.5 && item(0).alphaValue < 1, "and so does its item (inset 2 pt): y %.1f alpha %.2f", item(0).frame.origin.y, item(0).alphaValue);
+    CHECK(doc.subviews.lastObject == header[@0], "header above the others");
+    CHECK(tracks.subviews.lastObject == item(0) || item(0).layer.zPosition > item(1).layer.zPosition, "item above the others");
+    CHECK(header[@1].frame.origin.y == 0 && header[@2].frame.origin.y == 50 && header[@3].frame.origin.y == 150, "headers made room: %.0f %.0f %.0f", header[@1].frame.origin.y, header[@2].frame.origin.y, header[@3].frame.origin.y);
+    CHECK(fabs(item(1).frame.origin.y - 2) < 0.5 && fabs(item(2).frame.origin.y - 52) < 0.5 && fabs(item(3).frame.origin.y - 152) < 0.5,
+          "and the items with them: %.0f %.0f %.0f", item(1).frame.origin.y, item(2).frame.origin.y, item(3).frame.origin.y);
+    CHECK(header[@1].alphaValue == 1 && item(1).alphaValue == 1, "the others stay opaque");
+    CALayer *lift = nil;
+    for (CALayer *l in tracks.layer.sublayers) if (!l.hidden && l.zPosition == 0.1) lift = l;
+    CHECK(lift && fabs(lift.frame.origin.y - 115) < 0.5 && lift.frame.size.height == 50, "the lifted lane follows too: %@", lift ? NSStringFromRect(NSRectFromCGRect(lift.frame)) : @"none");
+    // Back over its own row: nothing is displaced.
     NSPoint c0 = [doc convertPoint:NSMakePoint(40, 10) toView:nil];
     [doc mouseDragged:JFWMouseEvent(NSEventTypeLeftMouseDragged, c0, _window, 0)];
-    CHECK(byTrack[@1].frame.origin.y == 50 && byTrack[@2].frame.origin.y == 100, "back at its own place nobody is displaced: %.0f %.0f", byTrack[@1].frame.origin.y, byTrack[@2].frame.origin.y);
-    CHECK(guide(_timeline.scrollView.documentView) == nil, "and the line is gone");
+    CHECK(header[@1].frame.origin.y == 50 && fabs(item(1).frame.origin.y - 52) < 0.5, "back at its own place nobody is displaced");
     [doc mouseDragged:JFWMouseEvent(NSEventTypeLeftMouseDragged, b, _window, 0)];
     [doc mouseUp:JFWMouseEvent(NSEventTypeLeftMouseUp, b, _window, 0)];
-    CHECK(guide(doc) == nil && guide(_timeline.scrollView.documentView) == nil, "gone after the drop");
     for (JFWTimelineTrackHeaderView *h in doc.subviews) if ([h isKindOfClass:[JFWTimelineTrackHeaderView class]]) CHECK(h.alphaValue == 1, "no header stays transparent");
+    for (int t = 0; t < 4; t++) CHECK(item(t).alphaValue == 1 && item(t).layer.zPosition == 0, "no item stays lifted");
+    for (CALayer *l in tracks.layer.sublayers) CHECK(l.zPosition != 0.1 || l.hidden, "the lifted lane is gone");
+}
+
+- (void)testDroppingInPlaceReturnsEverythingToItsRow {
+    [self setUpNames:@[ @"A", @"B", @"C" ]];
+    [self dragBand:1 from:75 to:80];
+    NSView *item1 = [_timeline viewForItemAtIndexPath:[self path:1]];
+    CHECK(fabs(item1.frame.origin.y - 52) < 0.5 && item1.alphaValue == 1, "the item is back at its row, opaque: y %.1f", item1.frame.origin.y);
 }
 
 - (void)testReloadDataCancelsADragInProgress {
@@ -200,7 +210,7 @@
     [_timeline reloadData];
     [doc mouseUp:JFWMouseEvent(NSEventTypeLeftMouseUp, b, _window, 0)];
     CHECK(_ds.calls.count == 0, "the reload ended the drag: the release asks nothing");
-    for (NSView *v in doc.subviews) CHECK(![NSStringFromClass(v.class) isEqualToString:@"JFWReorderGuideView"], "no guide left behind");
+    for (JFWTimelineTrackHeaderView *h in doc.subviews) if ([h isKindOfClass:[JFWTimelineTrackHeaderView class]]) CHECK(h.alphaValue == 1, "no header left lifted");
 }
 
 - (void)testThePressOnTheWidthEdgeResizesTheColumnInstead {
@@ -230,7 +240,7 @@
         NSPoint a = [doc convertPoint:NSMakePoint(40, 25) toView:nil], b = [doc convertPoint:NSMakePoint(40, 140) toView:nil];
         [doc mouseDown:JFWMouseEvent(NSEventTypeLeftMouseDown, a, _window, 0)];
         [doc mouseDragged:JFWMouseEvent(NSEventTypeLeftMouseDragged, b, _window, 0)];
-        for (NSView *v in doc.subviews) CHECK(![NSStringFromClass(v.class) isEqualToString:@"JFWReorderGuideView"], "without %@ no insertion line", hidden);
+        for (JFWTimelineTrackHeaderView *h in doc.subviews) if ([h isKindOfClass:[JFWTimelineTrackHeaderView class]]) CHECK(h.alphaValue == 1, "without %@ no header is lifted", hidden);
         [doc mouseUp:JFWMouseEvent(NSEventTypeLeftMouseUp, b, _window, 0)];
         CHECK(_ds.calls.count == 0, "without %@ nothing is asked", hidden);
     }
