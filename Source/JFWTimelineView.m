@@ -268,6 +268,7 @@ typedef NS_ENUM(NSInteger, JFWDragMode) {
 @synthesize pixelsPerSecond = _pixelsPerSecond;
 
 static const CGFloat kItemVerticalInset = 2;
+static const CGFloat kOverscrollMargin = 1000;   // how far beyond the content's right edge the end marker's dimming reaches (elastic overscroll)
 static const CGFloat kMinimumItemWidth = 14;   // narrower items (a zero-length marker) are widened to this, centred on their time
 static const CGFloat kEdgeGrabWidth = 8;
 static const JFWTime kMinimumItemDuration = 0.05;
@@ -513,8 +514,8 @@ static const CGFloat kEndMarkerMargin = 48;   // how far the scrollable area rea
         [_content setFrameSize:NSMakeSize(w, h)];
     }
     // Floating strips: x in document coordinates, y relative to the scrolling area at rest.
-    if (_floatContent) _floatContent.frame = NSMakeRect(0, -topH, w, topH);
-    if (_sinkContent) _sinkContent.frame = NSMakeRect(0, middle, w, bottomH);
+    if (_floatContent) _floatContent.frame = NSMakeRect(0, -topH, w + kOverscrollMargin, topH);
+    if (_sinkContent) _sinkContent.frame = NSMakeRect(0, middle, w + kOverscrollMargin, bottomH);
 }
 
 - (void)clipViewBoundsDidChange:(NSNotification *)note {
@@ -1038,7 +1039,9 @@ static const NSUInteger kMinimumPoolSize = 48;
         if (_endMarkerEnabled) {
             const CGFloat h = c.frame.size.height, w = c.frame.size.width;
             c.endLine.frame = CGRectMake(x, 0, 1, h);
-            c.endShade.frame = CGRectMake(x + 1, 0, MAX(w - x - 1, 0), h);
+            // Past the content's right edge too: the elastic overscroll shows what lies beyond it. (A pinned strip
+            // is wider than the document for the same reason, see -updateContentSize.)
+            c.endShade.frame = CGRectMake(x + 1, 0, MAX(w - x - 1, 0) + kOverscrollMargin, h);
         }
     }
     [CATransaction commit];
