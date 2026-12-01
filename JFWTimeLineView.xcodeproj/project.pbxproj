@@ -31,6 +31,7 @@
 		9BBE45E303417D8975DBBA0D /* JFWTimelineMarkerView.m in Sources */ = {isa = PBXBuildFile; fileRef = CA94CA4B21022AD6E9DA5FA7 /* JFWTimelineMarkerView.m */; };
 		AA0F342BF3C8E569CB3CFFB1 /* FloatSinkTests.m in Sources */ = {isa = PBXBuildFile; fileRef = 53EA9379EA3990F68C699713 /* FloatSinkTests.m */; };
 		AA0F342BF3C8E569CB3CFFB2 /* MarqueeTests.m in Sources */ = {isa = PBXBuildFile; fileRef = 53EA9379EA3990F68C699714 /* MarqueeTests.m */; };
+		AA0F342BF3C8E569CB3CFFB3 /* TrackReorderTests.m in Sources */ = {isa = PBXBuildFile; fileRef = 53EA9379EA3990F68C699715 /* TrackReorderTests.m */; };
 		AA0F342BF3C8E569CB3CFFB0 /* TrackHeightTests.m in Sources */ = {isa = PBXBuildFile; fileRef = 53EA9379EA3990F68C699712 /* TrackHeightTests.m */; };
 		BB85E99A9B328EA1E925269D /* TrackChangeTests.m in Sources */ = {isa = PBXBuildFile; fileRef = C816644CC2BD8AE7061C8E3A /* TrackChangeTests.m */; };
 		BE6F0EA79FE49AF15E15B744 /* AppDelegate.m in Sources */ = {isa = PBXBuildFile; fileRef = 8A70E3D34979DC1BC90C2E4D /* AppDelegate.m */; };
@@ -54,6 +55,7 @@
 		4E6A370D39437F8F9BAE0829 /* JFWTimelineHeaderView.h */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.h; path = JFWTimelineHeaderView.h; sourceTree = "<group>"; };
 		53EA9379EA3990F68C699713 /* FloatSinkTests.m */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.objc; path = FloatSinkTests.m; sourceTree = "<group>"; };
 		53EA9379EA3990F68C699714 /* MarqueeTests.m */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.objc; path = MarqueeTests.m; sourceTree = "<group>"; };
+		53EA9379EA3990F68C699715 /* TrackReorderTests.m */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.objc; path = TrackReorderTests.m; sourceTree = "<group>"; };
 		53EA9379EA3990F68C699712 /* TrackHeightTests.m */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.objc; path = TrackHeightTests.m; sourceTree = "<group>"; };
 		5405BE25C887F72763C7BAF4 /* ScrubTests.m */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.objc; path = ScrubTests.m; sourceTree = "<group>"; };
 		5681C33115BF2FE4ECE64F3F /* JFWTimeLineViewTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = JFWTimeLineViewTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -188,6 +190,7 @@
 				1B663597FDD5B50C25F6AA78 /* TrackHeaderTests.m */,
 				53EA9379EA3990F68C699713 /* FloatSinkTests.m */,
 				53EA9379EA3990F68C699714 /* MarqueeTests.m */,
+				53EA9379EA3990F68C699715 /* TrackReorderTests.m */,
 				53EA9379EA3990F68C699712 /* TrackHeightTests.m */,
 			);
 			name = Tests;
@@ -315,6 +318,7 @@
 				27FEE28B07A79B14BAD5365A /* TrackHeaderTests.m in Sources */,
 				AA0F342BF3C8E569CB3CFFB1 /* FloatSinkTests.m in Sources */,
 				AA0F342BF3C8E569CB3CFFB2 /* MarqueeTests.m in Sources */,
+				AA0F342BF3C8E569CB3CFFB3 /* TrackReorderTests.m in Sources */,
 				AA0F342BF3C8E569CB3CFFB0 /* TrackHeightTests.m in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

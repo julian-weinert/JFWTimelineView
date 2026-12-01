@@ -49,6 +49,26 @@ NS_ASSUME_NONNULL_BEGIN
 /// exactly as without this feature. Re-read on -reloadData and -noteDurationChanged.
 - (BOOL)canChangeDurationOfTimelineView:(JFWTimelineView *)timelineView;
 
+/// Whether the user may reorder this track by dragging its header (a drag of the header's empty area; the
+/// bottom edge still resizes the track, the column's right edge its width). Needs track headers. Not
+/// implemented means NO: no reordering. Reordering stays within the track's band (see
+/// -timelineView:trackFloats:): a floating track is moved among the floating tracks, a sinking one among the
+/// sinking tracks, any other among the scrolling ones.
+///
+/// Reordering is off unless the data source implements both this method and -timelineView:moveTrack:toIndex:.
+- (BOOL)timelineView:(JFWTimelineView *)timelineView canMoveTrack:(NSInteger)track;
+
+/// The user dropped `track`'s header at a new place. `index` is the track's index after the move, as in
+/// NSTableView's moveRowAtIndex:toIndex: (the track is removed first): moving track 0 below track 2 gives
+/// index 2, moving track 3 above track 1 gives index 1. Nothing is asked for a drop in place.
+///
+/// Like every change the client owns the logic: reorder your model and return YES. The timeline then
+/// remaps the selection (the moved track's items and the tracks in between follow, and
+/// -timelineViewSelectionDidChange: is sent) and calls -reloadData, which re-reads everything including the
+/// float / sink answers: a client that pins tracks by index will pin different tracks afterwards.
+/// Return NO to refuse the move; the model must then be unchanged and the timeline only reloads.
+- (BOOL)timelineView:(JFWTimelineView *)timelineView moveTrack:(NSInteger)track toIndex:(NSInteger)index;
+
 /// The user is dragging the end marker's handle. `duration` is the time under the marker's line,
 /// at least 0, snapped like item edits (to the grid, the playhead and item edges; Option disables it,
 /// and nothing snaps while the drag scrolls the view). It is sent on every drag event. The timeline
