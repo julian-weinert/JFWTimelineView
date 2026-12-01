@@ -102,7 +102,7 @@ typedef NS_ENUM(int, EndMode) { EndNone, EndCannot, EndStore, EndIgnore, EndNoDi
     CHECK(![line isHidden] && ![shade isHidden], "the marker is shown");
     CHECK(line.frame.origin.x == 1000 && line.frame.size.width == 1, "the line at floor(duration*pps): x=%.0f", line.frame.origin.x);
     CHECK(fabs(self.contentWidth - (1000 + 48)) < 1, "the extent is the end plus a 48 pt margin, got %.0f", self.contentWidth);
-    CHECK(fabs(shade.frame.origin.x - 1001) < 0.5 && fabs(NSMaxX(NSRectFromCGRect(shade.frame)) - self.contentWidth) < 1, "the dimmed area runs from the line to the end of the content");
+    CHECK(fabs(shade.frame.origin.x - 1001) < 0.5 && NSMaxX(NSRectFromCGRect(shade.frame)) >= self.contentWidth + 500, "the dimmed area runs from the line past the end of the content (elastic overscroll shows what is beyond it): maxX %.0f, content %.0f", NSMaxX(NSRectFromCGRect(shade.frame)), self.contentWidth);
 }
 
 - (void)testMinimumDurationDoesNotStretchTheExtentWhileTheMarkerIsShown {

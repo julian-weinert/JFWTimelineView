@@ -184,4 +184,12 @@
         CHECK(c.blueComponent > 0.25 && c.blueComponent > c.redComponent, "item of track %@ is painted (blue-ish body), got %@", t, c);
     }
 }
+
+/// The end marker's dimming (when there is one) must reach past the right edge of the pinned strips too.
+- (void)testPinnedStripsAreWiderThanTheDocumentForTheOverscroll {
+    [self setUpTracks:4 floats:@[ @0 ] sinks:@[ @3 ]];
+    NSView *doc = _timeline.scrollView.documentView, *top = [self superOfTrack:0], *bottom = [self superOfTrack:3];
+    CHECK(top.frame.size.width >= doc.frame.size.width + 500 && bottom.frame.size.width >= doc.frame.size.width + 500,
+          "strips %.0f / %.0f wide vs the document's %.0f", top.frame.size.width, bottom.frame.size.width, doc.frame.size.width);
+}
 @end
