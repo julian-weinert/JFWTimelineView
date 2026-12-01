@@ -370,6 +370,16 @@ static const CGFloat kMarkerLaneHeight = 24;
 - (BOOL)timelineView:(JFWTimelineView *)tv trackFloats:(NSInteger)track { return _model.tracks[track].isMarkerLane; }
 - (BOOL)timelineView:(JFWTimelineView *)tv trackSinks:(NSInteger)track { return _model.tracks[track].sinks; }
 
+// Reordering: drag a track header. The model owns the order; the pinned Markers and Master tracks stay in their strips.
+- (BOOL)timelineView:(JFWTimelineView *)tv canMoveTrack:(NSInteger)track { return YES; }
+
+- (BOOL)timelineView:(JFWTimelineView *)tv moveTrack:(NSInteger)track toIndex:(NSInteger)index {
+    DemoTrack *moved = _model.tracks[track];
+    [_model.tracks removeObjectAtIndex:track];
+    [_model.tracks insertObject:moved atIndex:index];
+    return YES;
+}
+
 // Height resizing is the client's job: the timeline reports where the user drags, the model decides.
 - (BOOL)timelineView:(JFWTimelineView *)tv canChangeHeightOfTrack:(NSInteger)track {
     return !_model.tracks[track].isMarkerLane;

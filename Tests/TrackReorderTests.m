@@ -1,0 +1,211 @@
+//
+//  TrackReorderTests.m
+//  JFWTimeLineViewTests
+//
+//  Reordering tracks by dragging a track header: the client owns the order (canMoveTrack: / moveTrack:toIndex:),
+//  the drop slot is the boundary nearest the pointer, a drag stays inside its band, and the selection follows.
+//
+
+#import "JFWTestSupport.h"
+
+@interface ReorderDataSource : NSObject <JFWTimelineViewDataSource, JFWTimelineViewDelegate>
+@property NSMutableArray<NSString *> *names;    // the model's track order; "F…" tracks float, "S…" tracks sink
+@property BOOL canMove;
+@property BOOL accept;                          // moveTrack:toIndex: returns this (and moves only if YES)
+@property NSMutableArray<NSArray<NSNumber *> *> *calls;
+@property int selectionNotifications;
+@end
+
+@implementation ReorderDataSource
+- (NSInteger)numberOfTracksInTimelineView:(JFWTimelineView *)tv { return _names.count; }
+- (NSInteger)timelineView:(JFWTimelineView *)tv numberOfItemsInTrack:(NSInteger)k { return 1; }
+- (JFWTimeRange)timelineView:(JFWTimelineView *)tv timeRangeForItemAtIndexPath:(NSIndexPath *)p { return JFWTimeRangeMake(1, 3); }
+- (JFWTimelineItemView *)timelineView:(JFWTimelineView *)tv viewForItemAtIndexPath:(NSIndexPath *)p { return [tv makeViewWithIdentifier:@"r"]; }
+- (JFWTimelineTrackHeaderView *)timelineView:(JFWTimelineView *)tv viewForHeaderOfTrack:(NSInteger)t {
+    JFWTimelineTrackHeaderView *h = [tv makeViewWithIdentifier:@"h"];
+    h.title = _names[t];
+    return h;
+}
+- (CGFloat)timelineView:(JFWTimelineView *)tv heightOfTrack:(NSInteger)t { return 50; }
+- (BOOL)timelineView:(JFWTimelineView *)tv trackFloats:(NSInteger)t { return [_names[t] hasPrefix:@"F"]; }
+- (BOOL)timelineView:(JFWTimelineView *)tv trackSinks:(NSInteger)t { return [_names[t] hasPrefix:@"S"]; }
+- (BOOL)timelineView:(JFWTimelineView *)tv canMoveTrack:(NSInteger)t { return _canMove; }
+- (BOOL)timelineView:(JFWTimelineView *)tv moveTrack:(NSInteger)t toIndex:(NSInteger)index {
+    [_calls addObject:@[ @(t), @(index) ]];
+    if (!_accept) return NO;
+    NSString *n = _names[t];
+    [_names removeObjectAtIndex:t];
+    [_names insertObject:n atIndex:index];
+    return YES;
+}
+- (void)timelineViewSelectionDidChange:(JFWTimelineView *)tv { _selectionNotifications++; }
+@end
+
+@interface TrackReorderTests : JFWTestCase
+@end
+
+@implementation TrackReorderTests {
+    ReorderDataSource *_ds;
+    NSWindow *_window;
+    JFWTimelineView *_timeline;
+}
+
+- (void)setUpNames:(NSArray<NSString *> *)names {
+    _ds = [ReorderDataSource new];
+    _ds.names = [names mutableCopy];
+    _ds.canMove = YES;
+    _ds.accept = YES;
+    _ds.calls = [NSMutableArray array];
+    _window = [[NSWindow alloc] initWithContentRect:NSMakeRect(0, 0, 800, 420) styleMask:NSWindowStyleMaskTitled backing:NSBackingStoreBuffered defer:NO];
+    _timeline = [[JFWTimelineView alloc] initWithFrame:NSMakeRect(0, 0, 800, 420)];
+    [_timeline registerClass:[JFWTimelineRegionView class] forIdentifier:@"r"];
+    [_timeline registerClass:[JFWTimelineTrackHeaderView class] forIdentifier:@"h"];
+    _timeline.delegate = _ds;
+    _timeline.dataSource = _ds;
+    _window.contentView = _timeline;
+    [_timeline reloadData];
+}
+
+- (NSView *)headerDocForBand:(NSInteger)band {
+    if (band == 1) return [[_timeline valueForKey:@"headerScroll"] documentView];
+    return [_timeline valueForKey:band == 0 ? @"headerFloatDoc" : @"headerSinkDoc"];
+}
+- (NSIndexPath *)path:(NSInteger)track { return [NSIndexPath indexPathForItem:0 inTrack:track]; }
+- (NSArray *)call:(NSInteger)t :(NSInteger)i { return @[ @(t), @(i) ]; }
+
+/// Press at (40, fromY), drag to (40, toY), release; coordinates are those of the band's header document.
+- (void)dragBand:(NSInteger)band from:(double)fromY to:(double)toY {
+    JFWDrag([self headerDocForBand:band], _window, NSMakePoint(40, fromY), NSMakePoint(40, toY), 0);
+}
+
+- (void)testDraggingDownDropsAtTheNearestBoundary {
+    [self setUpNames:@[ @"A", @"B", @"C", @"D", @"E" ]];
+    [self dragBand:1 from:25 to:140];   // track 0 down to the boundary at 150: below track 2
+    CHECK([_ds.calls isEqual:@[ [self call:0 :2] ]], "track 0 moves to index 2, got %@", _ds.calls);
+    CHECK([_ds.names isEqual:(@[ @"B", @"C", @"A", @"D", @"E" ])], "model updated: %@", _ds.names);
+    NSView *doc = [self headerDocForBand:1];
+    NSMutableArray *titles = [NSMutableArray array];
+    for (JFWTimelineTrackHeaderView *h in doc.subviews) if ([h isKindOfClass:[JFWTimelineTrackHeaderView class]]) [titles addObject:@[ @(h.frame.origin.y), h.title ]];
+    CHECK([titles containsObject:(@[ @100, @"A" ])], "the header column shows the new order: %@", titles);
+}
+
+- (void)testDraggingUp {
+    [self setUpNames:@[ @"A", @"B", @"C", @"D", @"E" ]];
+    [self dragBand:1 from:175 to:60];   // track 3 up to the boundary at 50: above track 1
+    CHECK([_ds.calls isEqual:@[ [self call:3 :1] ]], "track 3 moves to index 1, got %@", _ds.calls);
+    CHECK([_ds.names isEqual:(@[ @"A", @"D", @"B", @"C", @"E" ])], "model updated: %@", _ds.names);
+}
+
+- (void)testDroppingInPlaceAsksNothing {
+    [self setUpNames:@[ @"A", @"B", @"C" ]];
+    [self dragBand:1 from:75 to:70];    // nearest boundary: 50, directly above track 1
+    [self dragBand:1 from:75 to:90];    // nearest boundary: 100, directly below track 1
+    CHECK(_ds.calls.count == 0, "no call for a drop in place: %@", _ds.calls);
+}
+
+- (void)testSmallMovementsAreClicks {
+    [self setUpNames:@[ @"A", @"B", @"C" ]];
+    [self dragBand:1 from:25 to:27];
+    CHECK(_ds.calls.count == 0, "under 3 pt does not start a reorder");
+}
+
+- (void)testNoReorderingWithoutCanMoveTrack {
+    [self setUpNames:@[ @"A", @"B", @"C" ]];
+    _ds.canMove = NO;
+    [self dragBand:1 from:25 to:140];
+    CHECK(_ds.calls.count == 0, "canMoveTrack: NO: nothing is asked");
+}
+
+- (void)testARefusedMoveChangesNothingButTheSelectionStaysValid {
+    [self setUpNames:@[ @"A", @"B", @"C" ]];
+    _ds.accept = NO;
+    _timeline.selectedItemIndexPaths = [NSSet setWithObject:[self path:0]];
+    _ds.selectionNotifications = 0;
+    [self dragBand:1 from:25 to:140];
+    CHECK(_ds.calls.count == 1, "the client was asked");
+    CHECK([_ds.names isEqual:(@[ @"A", @"B", @"C" ])], "order unchanged");
+    CHECK([_timeline.selectedItemIndexPaths isEqualToSet:[NSSet setWithObject:[self path:0]]] && _ds.selectionNotifications == 0,
+          "selection untouched, nobody notified");
+}
+
+- (void)testTheSelectionFollowsTheMove {
+    [self setUpNames:@[ @"A", @"B", @"C", @"D" ]];
+    _timeline.selectedItemIndexPaths = [NSSet setWithObjects:[self path:0], [self path:2], [self path:3], nil];
+    _ds.selectionNotifications = 0;
+    [self dragBand:1 from:25 to:140];   // track 0 to index 2: B and C move up, D stays
+    NSSet *want = [NSSet setWithObjects:[self path:2], [self path:1], [self path:3], nil];   // A -> 2, C -> 1, D -> 3
+    CHECK([_timeline.selectedItemIndexPaths isEqualToSet:want], "A's items followed it, C's shifted up: %@", _timeline.selectedItemIndexPaths);
+    CHECK(_ds.selectionNotifications == 1, "the delegate hears about it once, got %d", _ds.selectionNotifications);
+    [self dragBand:1 from:125 to:20];   // track 2 (now A) back to the top: index 0
+    want = [NSSet setWithObjects:[self path:0], [self path:2], [self path:3], nil];
+    CHECK([_timeline.selectedItemIndexPaths isEqualToSet:want], "and back again: %@", _timeline.selectedItemIndexPaths);
+}
+
+- (void)testASinkingTrackMovesAmongTheSinkingTracksOnly {
+    [self setUpNames:@[ @"A", @"B", @"S1", @"S2", @"S3" ]];   // the strip below holds tracks 2, 3, 4
+    [self dragBand:2 from:25 to:5000];                         // S1 far below its strip: the end of the band
+    CHECK([_ds.calls isEqual:@[ [self call:2 :4] ]], "S1 goes to the last sinking position: index 4, got %@", _ds.calls);
+    [_ds.calls removeAllObjects];
+    [self dragBand:2 from:125 to:-5000];                       // S3 (now at the bottom) far above: the strip's first position
+    CHECK([_ds.calls isEqual:@[ [self call:4 :2] ]], "S3 to the first sinking position: index 2, got %@", _ds.calls);
+}
+
+- (void)testAFloatingBandWithGapsMapsSlotsToDataSourceIndices {
+    [self setUpNames:@[ @"F1", @"A", @"B", @"C", @"F2" ]];     // floating tracks 0 and 4
+    [self dragBand:0 from:75 to:-30];                          // F2 above F1
+    CHECK([_ds.calls isEqual:@[ [self call:4 :0] ]], "F2 takes index 0, got %@", _ds.calls);
+    CHECK([_ds.names isEqual:(@[ @"F2", @"F1", @"A", @"B", @"C" ])], "model: %@", _ds.names);
+}
+
+- (void)testTheInsertionLineIsShownWhileDraggingAndGoneAfter {
+    [self setUpNames:@[ @"A", @"B", @"C", @"D" ]];
+    NSView *doc = [self headerDocForBand:1];
+    NSView *(^guide)(NSView *) = ^NSView *(NSView *parent) {
+        for (NSView *v in parent.subviews) if ([NSStringFromClass(v.class) isEqualToString:@"JFWReorderGuideView"]) return v;
+        return nil;
+    };
+    NSPoint a = [doc convertPoint:NSMakePoint(40, 25) toView:nil], b = [doc convertPoint:NSMakePoint(40, 140) toView:nil];
+    [doc mouseDown:JFWMouseEvent(NSEventTypeLeftMouseDown, a, _window, 0)];
+    CHECK(guide(doc) == nil, "nothing before the drag starts");
+    [doc mouseDragged:JFWMouseEvent(NSEventTypeLeftMouseDragged, b, _window, 0)];
+    NSView *g = guide(doc), *gc = guide(_timeline.scrollView.documentView);
+    CHECK(g && gc && fabs(g.frame.origin.y - 149) < 0.5 && g.frame.size.height == 2, "the line at the boundary 150 in the headers: %@", g ? NSStringFromRect(g.frame) : @"none");
+    CHECK(gc && fabs(gc.frame.origin.y - 149) < 0.5, "and in the tracks");
+    JFWTimelineTrackHeaderView *src = nil;
+    for (JFWTimelineTrackHeaderView *h in doc.subviews) if ([h isKindOfClass:[JFWTimelineTrackHeaderView class]] && h.track == 0) src = h;
+    CHECK(src && src.alphaValue < 1, "the dragged header is dimmed");
+    [doc mouseUp:JFWMouseEvent(NSEventTypeLeftMouseUp, b, _window, 0)];
+    CHECK(guide(doc) == nil && guide(_timeline.scrollView.documentView) == nil, "gone after the drop");
+    for (JFWTimelineTrackHeaderView *h in doc.subviews) if ([h isKindOfClass:[JFWTimelineTrackHeaderView class]]) CHECK(h.alphaValue == 1, "no header stays dimmed");
+}
+
+- (void)testReloadDataCancelsADragInProgress {
+    [self setUpNames:@[ @"A", @"B", @"C" ]];
+    NSView *doc = [self headerDocForBand:1];
+    NSPoint a = [doc convertPoint:NSMakePoint(40, 25) toView:nil], b = [doc convertPoint:NSMakePoint(40, 140) toView:nil];
+    [doc mouseDown:JFWMouseEvent(NSEventTypeLeftMouseDown, a, _window, 0)];
+    [doc mouseDragged:JFWMouseEvent(NSEventTypeLeftMouseDragged, b, _window, 0)];
+    [_timeline reloadData];
+    [doc mouseUp:JFWMouseEvent(NSEventTypeLeftMouseUp, b, _window, 0)];
+    CHECK(_ds.calls.count == 0, "the reload ended the drag: the release asks nothing");
+    for (NSView *v in doc.subviews) CHECK(![NSStringFromClass(v.class) isEqualToString:@"JFWReorderGuideView"], "no guide left behind");
+}
+
+- (void)testThePressOnTheWidthEdgeResizesTheColumnInstead {
+    [self setUpNames:@[ @"A", @"B", @"C" ]];
+    JFWDrag([self headerDocForBand:1], _window, NSMakePoint(158, 25), NSMakePoint(190, 140), 0);
+    CHECK(_ds.calls.count == 0 && _timeline.trackHeaderWidth > 160, "the width edge still resizes (width %.0f), no reorder", _timeline.trackHeaderWidth);
+}
+
+- (void)testDraggingBelowTheVisibleRowsScrollsTheTracks {
+    [self setUpNames:@[ @"A", @"B", @"C", @"D", @"E", @"G", @"H", @"I", @"J", @"K" ]];   // 500 pt of tracks in a 380 pt viewport
+    NSView *doc = [self headerDocForBand:1];
+    NSClipView *clip = _timeline.scrollView.contentView;
+    NSPoint a = [doc convertPoint:NSMakePoint(40, 25) toView:nil], b = [doc convertPoint:NSMakePoint(40, 400) toView:nil];   // 20 pt below the last visible row
+    [doc mouseDown:JFWMouseEvent(NSEventTypeLeftMouseDown, a, _window, 0)];
+    [doc mouseDragged:JFWMouseEvent(NSEventTypeLeftMouseDragged, b, _window, 0)];
+    CHECK(clip.bounds.origin.y > 0, "the tracks scrolled, offset %.1f", clip.bounds.origin.y);
+    [doc mouseUp:JFWMouseEvent(NSEventTypeLeftMouseUp, b, _window, 0)];
+    CHECK(_ds.calls.count == 1 && [_ds.calls[0][0] integerValue] == 0, "and the drop still reorders: %@", _ds.calls);
+}
+@end

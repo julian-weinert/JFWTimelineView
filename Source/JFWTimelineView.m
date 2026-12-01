@@ -163,6 +163,21 @@ typedef NS_ENUM(NSInteger, JFWDragMode) {
 
 @end
 
+#pragma mark - Reorder guide
+
+/// The insertion line shown while a track header is dragged to a new place.
+@interface JFWReorderGuideView : NSView
+@end
+
+@implementation JFWReorderGuideView
+- (BOOL)isOpaque { return NO; }
+- (NSView *)hitTest:(NSPoint)point { return nil; }   // never takes events
+- (void)drawRect:(NSRect)dirtyRect {
+    [[NSColor.controlAccentColor colorWithAlphaComponent:0.95] setFill];
+    NSRectFill(self.bounds);
+}
+@end
+
 #pragma mark - Track header column
 
 /// The column left of the tracks: fills the corner above the headers and the area below the last
@@ -223,6 +238,14 @@ typedef NS_ENUM(NSInteger, JFWDragMode) {
     BOOL _headersEnabled;                         // the delegate provides header views
     CGFloat _lastHeaderOffsetY;
     BOOL _widthDragging;
+    // Reordering tracks by dragging a header: armed on mouse down, active after a few points of movement.
+    NSInteger _reorderTrack;                      // the track whose header was pressed, or -1
+    NSInteger _reorderBand;
+    BOOL _reorderActive;
+    CGFloat _reorderStartWindowY;
+    NSInteger _reorderSlot;                       // the boundary (0...n within the band) nearest the pointer
+    JFWTimelineHeaderDocView *_reorderDoc;        // where the press happened
+    NSView *_reorderHeaderGuide, *_reorderContentGuide;
     CGFloat _widthDragStartX, _widthDragStartWidth;
     NSInteger _heightDragTrack;                   // track whose header bottom edge is being dragged, or -1
     CGFloat _heightDragStartY, _heightDragStartHeight;
@@ -308,6 +331,7 @@ static const CGFloat kScrubSnapPixels = 8;   // how close (in points) the scrub 
     _selection = [NSMutableSet set];
     _visibleHeaders = [NSMutableDictionary dictionary];
     _heightDragTrack = -1;
+    _reorderTrack = -1;
 
     self.appearance = [NSAppearance appearanceNamed:NSAppearanceNameDarkAqua];
     self.wantsLayer = YES;
@@ -887,6 +911,7 @@ static const CGFloat kEndMarkerMargin = 48;   // how far the scrollable area rea
 }
 
 - (void)recycleView:(NSView *)view {
+    view.alphaValue = 1;
     [view prepareForReuse];
     NSString *ident = view.identifier;
     if (!ident) {
@@ -1283,6 +1308,7 @@ static const CGFloat kHeaderEdgeGrabWidth = 4;   // right edge of the column: dr
         NSRect f = NSMakeRect(0, c->y, hw, c->height);
         if (!NSEqualRects(v.frame, f)) v.frame = f;
     }];
+    if (_reorderActive) [self reorderRefreshDimming];   // a header scrolled back into view
     if (changed) [self invalidateHeaderCursorRects];
     [self trimReuseQueues];
 }
@@ -1321,6 +1347,7 @@ static const CGFloat kHeaderEdgeGrabWidth = 4;   // right edge of the column: dr
     const NSPoint p = [doc convertPoint:event.locationInWindow fromView:nil];
     _widthDragging = NO;
     _heightDragTrack = -1;
+    [self endReorder];
     if (p.x >= [self effectiveHeaderWidth] - kHeaderEdgeGrabWidth) {
         _widthDragging = YES;
         _widthDragStartX = [self convertPoint:event.locationInWindow fromView:nil].x;
@@ -1332,11 +1359,129 @@ static const CGFloat kHeaderEdgeGrabWidth = 4;   // right edge of the column: dr
         _heightDragTrack = t;
         _heightDragStartY = [self convertPoint:event.locationInWindow fromView:nil].y;   // not the doc: a pinned strip moves while it resizes
         _heightDragStartHeight = _tracks[t]->height;
+        return;
+    }
+    // Elsewhere in a header: the start of a drag that reorders tracks, if the client allows moving this one.
+    const NSInteger track = [self trackIndexAtY:p.y inBand:doc.band];
+    NSArray<NSNumber *> *list = _bandTracks[doc.band];
+    id<JFWTimelineViewDataSource> ds = _dataSource;
+    if (track >= 0 && p.y >= 0 && p.y < _bandHeight[doc.band] && list.count > 1
+        && [ds respondsToSelector:@selector(timelineView:canMoveTrack:)] && [ds timelineView:self canMoveTrack:track]) {
+        _reorderTrack = track;
+        _reorderBand = doc.band;
+        _reorderDoc = doc;
+        _reorderStartWindowY = event.locationInWindow.y;
+        _reorderSlot = -1;
     }
 }
 
+/// The boundary of the band's track list (0 = above the first track ... n = below the last) nearest to y.
+- (NSInteger)reorderSlotForY:(CGFloat)y {
+    NSArray<NSNumber *> *list = _bandTracks[_reorderBand];
+    NSInteger best = 0;
+    CGFloat bestDistance = CGFLOAT_MAX;
+    for (NSInteger k = 0; k <= (NSInteger)list.count; k++) {
+        JFWTrackCache *c = k < (NSInteger)list.count ? _tracks[list[k].integerValue] : _tracks[list.lastObject.integerValue];
+        const CGFloat boundary = k < (NSInteger)list.count ? c->y : c->y + c->height;
+        if (fabs(y - boundary) < bestDistance) { bestDistance = fabs(y - boundary); best = k; }
+    }
+    return best;
+}
+
+/// The track's index after the move that drops it at `slot`, or -1 when that is where it already is.
+- (NSInteger)reorderTargetIndexForSlot:(NSInteger)slot {
+    NSArray<NSNumber *> *list = _bandTracks[_reorderBand];
+    const NSInteger from = (NSInteger)[list indexOfObject:@(_reorderTrack)];
+    if (from == NSNotFound || slot == from || slot == from + 1) return -1;
+    return list[slot > from ? slot - 1 : slot].integerValue;
+}
+
+- (void)reorderRefreshDimming {
+    for (NSNumber *k in _visibleHeaders) _visibleHeaders[k].alphaValue = (_reorderActive && k.integerValue == _reorderTrack) ? 0.45 : 1;
+}
+
+/// Shows the insertion line at `slot` in the pressed header document and in the same band's content.
+- (void)showReorderGuideAtSlot:(NSInteger)slot {
+    NSArray<NSNumber *> *list = _bandTracks[_reorderBand];
+    const BOOL end = slot >= (NSInteger)list.count;
+    JFWTrackCache *c = _tracks[list[end ? list.count - 1 : slot].integerValue];
+    const CGFloat boundary = end ? c->y + c->height : c->y;
+    const CGFloat y = MIN(MAX(boundary - 1, 0), MAX(_bandHeight[_reorderBand] - 2, 0));   // inside a clipping strip at its edges
+    JFWTimelineContentView *content = [self contentViewForBand:_reorderBand];
+    NSArray *specs = @[ @[ _reorderDoc, @"h" ], @[ content, @"c" ] ];
+    for (NSArray *spec in specs) {
+        NSView *parent = spec[0];
+        NSView *__strong *slotRef = [spec[1] isEqual:@"h"] ? &_reorderHeaderGuide : &_reorderContentGuide;
+        if (!*slotRef) *slotRef = [[JFWReorderGuideView alloc] initWithFrame:NSZeroRect];
+        NSView *guide = *slotRef;
+        guide.frame = NSMakeRect(0, y, parent.frame.size.width, 2);
+        [parent addSubview:guide positioned:NSWindowAbove relativeTo:nil];   // above headers / items that came later
+    }
+}
+
+- (void)endReorder {
+    [_reorderHeaderGuide removeFromSuperview];
+    [_reorderContentGuide removeFromSuperview];
+    _reorderHeaderGuide = _reorderContentGuide = nil;
+    const BOOL wasActive = _reorderActive;
+    _reorderTrack = -1;
+    _reorderActive = NO;
+    _reorderDoc = nil;
+    if (wasActive) [self reorderRefreshDimming];
+}
+
+- (void)reorderDragged:(NSEvent *)event {
+    if (!_reorderActive && fabs(event.locationInWindow.y - _reorderStartWindowY) < 3) return;
+    _reorderActive = YES;
+    // The scrolling band scrolls when the pointer leaves its visible rows (like other drags: on drag events).
+    if (_reorderBand == 1) {
+        const CGFloat y = [_reorderDoc convertPoint:event.locationInWindow fromView:nil].y;
+        NSClipView *clip = _scrollView.contentView;
+        const NSEdgeInsets insets = _scrollView.contentInsets;
+        const CGFloat top = clip.bounds.origin.y + insets.top, bottom = NSMaxY(clip.bounds) - insets.bottom;
+        const CGFloat delta = y < top ? -MIN(top - y, 30) : y > bottom ? MIN(y - bottom, 30) : 0;
+        if (delta != 0) {
+            NSRect target = clip.bounds;
+            target.origin.y += delta;
+            [clip scrollToPoint:[clip constrainBoundsRect:target].origin];
+            [_scrollView reflectScrolledClipView:clip];
+        }
+    }
+    const CGFloat y = [_reorderDoc convertPoint:event.locationInWindow fromView:nil].y;
+    _reorderSlot = [self reorderSlotForY:y];
+    [self reorderRefreshDimming];
+    [self showReorderGuideAtSlot:_reorderSlot];
+}
+
+/// Maps selected items to the track indices after moving track `from` to `to`.
+- (NSSet<NSIndexPath *> *)selectionAfterMovingTrack:(NSInteger)from toIndex:(NSInteger)to {
+    NSMutableSet *mapped = [NSMutableSet set];
+    for (NSIndexPath *p in _selection) {
+        NSInteger t = p.track;
+        if (t == from) t = to;
+        else if (from < to && t > from && t <= to) t--;
+        else if (from > to && t >= to && t < from) t++;
+        [mapped addObject:[NSIndexPath indexPathForItem:p.item inTrack:t]];
+    }
+    return mapped;
+}
+
+- (void)reorderDropped {
+    const NSInteger track = _reorderTrack;
+    const NSInteger to = _reorderActive ? [self reorderTargetIndexForSlot:_reorderSlot] : -1;
+    [self endReorder];
+    if (to < 0) return;   // dropped in place: nothing to ask
+    id<JFWTimelineViewDataSource> ds = _dataSource;
+    if ([ds respondsToSelector:@selector(timelineView:moveTrack:toIndex:)] && [ds timelineView:self moveTrack:track toIndex:to]) {
+        [self applySelection:[self selectionAfterMovingTrack:track toIndex:to] notify:YES];
+    }
+    [self reloadData];   // the track structure may have changed either way
+}
+
 - (void)headerDocMouseDragged:(NSEvent *)event {
-    if (_widthDragging) {
+    if (_reorderTrack >= 0) {
+        [self reorderDragged:event];
+    } else if (_widthDragging) {
         self.trackHeaderWidth = _widthDragStartWidth + ([self convertPoint:event.locationInWindow fromView:nil].x - _widthDragStartX);
     } else if (_heightDragTrack >= 0 && _heightDragTrack < (NSInteger)_tracks.count) {
         // The client owns the logic: report the proposed height, then re-read the heights. If the client
@@ -1354,6 +1499,7 @@ static const CGFloat kHeaderEdgeGrabWidth = 4;   // right edge of the column: dr
 - (void)headerDocMouseUp:(NSEvent *)event {
     _widthDragging = NO;
     _heightDragTrack = -1;
+    if (_reorderTrack >= 0) [self reorderDropped];
 }
 
 /// Resizable items (regions) go below the fixed ones (markers), so markers are never hidden.
@@ -1900,6 +2046,7 @@ static const CGFloat kHeaderEdgeGrabWidth = 4;   // right edge of the column: dr
 
 - (void)cancelDragState {
     [self endMarquee];
+    [self endReorder];
     BOOL wasActive = _dragActive;
     for (JFWDragItem *item in _dragOrder) {   // dragged items were raised; put them back in z-order
         JFWTimelineItemView *v = _visibleViews[item.path];
