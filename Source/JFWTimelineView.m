@@ -243,9 +243,10 @@ typedef NS_ENUM(NSInteger, JFWDragMode) {
     NSInteger _reorderBand;
     BOOL _reorderActive;
     CGFloat _reorderStartWindowY;
-    NSInteger _reorderSlot;                       // the boundary (0...n within the band) nearest the pointer
+    NSInteger _reorderFrom, _reorderNewPos;       // positions in the band's track list: where the track is, where it would land
+    CGFloat _reorderGrab, _reorderPointerY;       // pointer offset within the pressed header; pointer y, in the header document
     JFWTimelineHeaderDocView *_reorderDoc;        // where the press happened
-    NSView *_reorderHeaderGuide, *_reorderContentGuide;
+    NSView *_reorderContentGuide;                 // insertion line in the tracks
     CGFloat _widthDragStartX, _widthDragStartWidth;
     NSInteger _heightDragTrack;                   // track whose header bottom edge is being dragged, or -1
     CGFloat _heightDragStartY, _heightDragStartHeight;
@@ -1283,9 +1284,17 @@ static const CGFloat kHeaderEdgeGrabWidth = 4;   // right edge of the column: dr
     for (NSInteger band = 0; band < 3; band++) {
         const CGFloat y0 = band == 1 ? vis.origin.y + insets.top : 0;
         const CGFloat y1 = band == 1 ? NSMaxY(vis) - insets.bottom : _bandHeight[band];
-        [self enumerateTracksInBand:band fromY:y0 toY:y1 usingBlock:^(NSInteger t, JFWTrackCache *c) { [needed addObject:@(t)]; }];
+        if (_reorderActive && band == _reorderBand) {   // headers are displaced: test their displayed rows
+            for (NSNumber *t in _bandTracks[band]) {
+                const CGFloat y = [self reorderPreviewYOfTrack:t.integerValue];
+                if (y + _tracks[t.integerValue]->height > y0 && y < y1) [needed addObject:t];
+            }
+        } else {
+            [self enumerateTracksInBand:band fromY:y0 toY:y1 usingBlock:^(NSInteger t, JFWTrackCache *c) { [needed addObject:@(t)]; }];
+        }
     }
     BOOL changed = NO;
+    NSMutableSet<NSNumber *> *fresh = [NSMutableSet set];
     for (NSNumber *k in _visibleHeaders.allKeys) {
         if ([needed containsObject:k]) continue;
         [self recycleView:_visibleHeaders[k]];
@@ -1301,14 +1310,23 @@ static const CGFloat kHeaderEdgeGrabWidth = 4;   // right edge of the column: dr
         JFWTimelineHeaderDocView *doc = [self headerDocForBand:_tracks[k.integerValue]->band create:YES];
         if (v.superview != doc) [doc addSubview:v];
         _visibleHeaders[k] = v;
+        [fresh addObject:k];
         changed = YES;
     }
     [_visibleHeaders enumerateKeysAndObjectsUsingBlock:^(NSNumber *k, NSView *v, BOOL *stop) {
         JFWTrackCache *c = self->_tracks[k.integerValue];
-        NSRect f = NSMakeRect(0, c->y, hw, c->height);
-        if (!NSEqualRects(v.frame, f)) v.frame = f;
+        const BOOL lifted = self->_reorderActive && k.integerValue == self->_reorderTrack;
+        NSRect f = NSMakeRect(0, [self reorderPreviewYOfTrack:k.integerValue], hw, c->height);
+        if (!NSEqualRects(v.frame, f)) {
+            if (self->_reorderActive && !lifted && ![fresh containsObject:k]) {   // the others slide; the pressed one follows the pointer
+                [NSAnimationContext runAnimationGroup:^(NSAnimationContext *ctx) { ctx.duration = 0.15; ctx.allowsImplicitAnimation = YES; v.frame = f; }];   // model value set at once
+            } else {
+                v.frame = f;
+            }
+        }
+        v.alphaValue = lifted ? 0.75 : 1;
+        if (lifted && v.superview.subviews.lastObject != v) [v.superview addSubview:v positioned:NSWindowAbove relativeTo:nil];   // above the others
     }];
-    if (_reorderActive) [self reorderRefreshDimming];   // a header scrolled back into view
     if (changed) [self invalidateHeaderCursorRects];
     [self trimReuseQueues];
 }
@@ -1372,63 +1390,47 @@ static const CGFloat kHeaderEdgeGrabWidth = 4;   // right edge of the column: dr
         _reorderBand = doc.band;
         _reorderDoc = doc;
         _reorderStartWindowY = event.locationInWindow.y;
-        _reorderSlot = -1;
+        _reorderFrom = _reorderNewPos = (NSInteger)[list indexOfObject:@(track)];
+        _reorderGrab = p.y - _tracks[track]->y;
+        _reorderPointerY = p.y;
     }
 }
 
-/// The boundary of the band's track list (0 = above the first track ... n = below the last) nearest to y.
-- (NSInteger)reorderSlotForY:(CGFloat)y {
-    NSArray<NSNumber *> *list = _bandTracks[_reorderBand];
-    NSInteger best = 0;
-    CGFloat bestDistance = CGFLOAT_MAX;
-    for (NSInteger k = 0; k <= (NSInteger)list.count; k++) {
-        JFWTrackCache *c = k < (NSInteger)list.count ? _tracks[list[k].integerValue] : _tracks[list.lastObject.integerValue];
-        const CGFloat boundary = k < (NSInteger)list.count ? c->y : c->y + c->height;
-        if (fabs(y - boundary) < bestDistance) { bestDistance = fabs(y - boundary); best = k; }
-    }
-    return best;
+/// Position of the track's header while a reorder is shown (band coordinates). The pressed header follows the
+/// pointer inside its band; the headers between its old and its new place slide apart by its height.
+- (CGFloat)reorderPreviewYOfTrack:(NSInteger)t {
+    JFWTrackCache *c = _tracks[t];
+    if (!_reorderActive || c->band != _reorderBand) return c->y;
+    JFWTrackCache *dragged = _tracks[_reorderTrack];
+    if (t == _reorderTrack) return MIN(MAX(_reorderPointerY - _reorderGrab, 0), MAX(_bandHeight[_reorderBand] - dragged->height, 0));
+    NSInteger bandStart = 0;
+    for (NSInteger b = 0; b < _reorderBand; b++) bandStart += (NSInteger)_bandTracks[b].count;
+    const NSInteger k = c->displayPosition - bandStart;   // position in the band's list
+    if (_reorderFrom < _reorderNewPos && k > _reorderFrom && k <= _reorderNewPos) return c->y - dragged->height;
+    if (_reorderNewPos < _reorderFrom && k >= _reorderNewPos && k < _reorderFrom) return c->y + dragged->height;
+    return c->y;
 }
 
-/// The track's index after the move that drops it at `slot`, or -1 when that is where it already is.
-- (NSInteger)reorderTargetIndexForSlot:(NSInteger)slot {
+/// Shows the insertion line in the tracks at the boundary where the dragged track would land.
+- (void)showReorderGuide {
     NSArray<NSNumber *> *list = _bandTracks[_reorderBand];
-    const NSInteger from = (NSInteger)[list indexOfObject:@(_reorderTrack)];
-    if (from == NSNotFound || slot == from || slot == from + 1) return -1;
-    return list[slot > from ? slot - 1 : slot].integerValue;
-}
-
-- (void)reorderRefreshDimming {
-    for (NSNumber *k in _visibleHeaders) _visibleHeaders[k].alphaValue = (_reorderActive && k.integerValue == _reorderTrack) ? 0.45 : 1;
-}
-
-/// Shows the insertion line at `slot` in the pressed header document and in the same band's content.
-- (void)showReorderGuideAtSlot:(NSInteger)slot {
-    NSArray<NSNumber *> *list = _bandTracks[_reorderBand];
-    const BOOL end = slot >= (NSInteger)list.count;
-    JFWTrackCache *c = _tracks[list[end ? list.count - 1 : slot].integerValue];
-    const CGFloat boundary = end ? c->y + c->height : c->y;
+    if (_reorderNewPos == _reorderFrom) { [_reorderContentGuide removeFromSuperview]; return; }
+    JFWTrackCache *c = _tracks[list[_reorderNewPos].integerValue];
+    const CGFloat boundary = _reorderNewPos > _reorderFrom ? c->y + c->height : c->y;
     const CGFloat y = MIN(MAX(boundary - 1, 0), MAX(_bandHeight[_reorderBand] - 2, 0));   // inside a clipping strip at its edges
     JFWTimelineContentView *content = [self contentViewForBand:_reorderBand];
-    NSArray *specs = @[ @[ _reorderDoc, @"h" ], @[ content, @"c" ] ];
-    for (NSArray *spec in specs) {
-        NSView *parent = spec[0];
-        NSView *__strong *slotRef = [spec[1] isEqual:@"h"] ? &_reorderHeaderGuide : &_reorderContentGuide;
-        if (!*slotRef) *slotRef = [[JFWReorderGuideView alloc] initWithFrame:NSZeroRect];
-        NSView *guide = *slotRef;
-        guide.frame = NSMakeRect(0, y, parent.frame.size.width, 2);
-        [parent addSubview:guide positioned:NSWindowAbove relativeTo:nil];   // above headers / items that came later
-    }
+    if (!_reorderContentGuide) _reorderContentGuide = [[JFWReorderGuideView alloc] initWithFrame:NSZeroRect];
+    _reorderContentGuide.frame = NSMakeRect(0, y, content.frame.size.width, 2);
+    [content addSubview:_reorderContentGuide positioned:NSWindowAbove relativeTo:nil];   // above items that came later
 }
 
+/// Ends the reorder state. Headers keep the positions they have until the next -updateVisibleTrackHeaders.
 - (void)endReorder {
-    [_reorderHeaderGuide removeFromSuperview];
     [_reorderContentGuide removeFromSuperview];
-    _reorderHeaderGuide = _reorderContentGuide = nil;
-    const BOOL wasActive = _reorderActive;
+    _reorderContentGuide = nil;
     _reorderTrack = -1;
     _reorderActive = NO;
     _reorderDoc = nil;
-    if (wasActive) [self reorderRefreshDimming];
 }
 
 - (void)reorderDragged:(NSEvent *)event {
@@ -1448,10 +1450,21 @@ static const CGFloat kHeaderEdgeGrabWidth = 4;   // right edge of the column: dr
             [_scrollView reflectScrolledClipView:clip];
         }
     }
-    const CGFloat y = [_reorderDoc convertPoint:event.locationInWindow fromView:nil].y;
-    _reorderSlot = [self reorderSlotForY:y];
-    [self reorderRefreshDimming];
-    [self showReorderGuideAtSlot:_reorderSlot];
+    _reorderPointerY = [_reorderDoc convertPoint:event.locationInWindow fromView:nil].y;
+    // The track lands after as many of the other tracks as have their middle above the dragged header's middle.
+    NSArray<NSNumber *> *list = _bandTracks[_reorderBand];
+    const CGFloat middle = [self reorderPreviewYOfTrack:_reorderTrack] + _tracks[_reorderTrack]->height / 2;
+    NSInteger above = 0;
+    for (NSInteger k = 0; k < (NSInteger)list.count; k++) {
+        if (k == _reorderFrom) continue;
+        JFWTrackCache *c = _tracks[list[k].integerValue];
+        const CGFloat mid = c->y + c->height / 2;
+        // Pushed against an end of the band the middles can be equal: that passes the tracks below, not above.
+        if (mid < middle || (mid == middle && k > _reorderFrom)) above++;
+    }
+    _reorderNewPos = above;
+    [self showReorderGuide];
+    [self updateVisibleTrackHeaders];   // moves the pressed header and slides the others apart
 }
 
 /// Maps selected items to the track indices after moving track `from` to `to`.
@@ -1469,9 +1482,14 @@ static const CGFloat kHeaderEdgeGrabWidth = 4;   // right edge of the column: dr
 
 - (void)reorderDropped {
     const NSInteger track = _reorderTrack;
-    const NSInteger to = _reorderActive ? [self reorderTargetIndexForSlot:_reorderSlot] : -1;
+    NSArray<NSNumber *> *list = _bandTracks[_reorderBand];
+    const NSInteger to = (_reorderActive && _reorderNewPos != _reorderFrom) ? list[_reorderNewPos].integerValue : -1;
+    const BOOL wasActive = _reorderActive;
     [self endReorder];
-    if (to < 0) return;   // dropped in place: nothing to ask
+    if (to < 0) {   // dropped in place: nothing to ask; the headers return to their rows
+        if (wasActive) [self updateVisibleTrackHeaders];
+        return;
+    }
     id<JFWTimelineViewDataSource> ds = _dataSource;
     if ([ds respondsToSelector:@selector(timelineView:moveTrack:toIndex:)] && [ds timelineView:self moveTrack:track toIndex:to]) {
         [self applySelection:[self selectionAfterMovingTrack:track toIndex:to] notify:YES];

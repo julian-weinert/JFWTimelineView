@@ -170,15 +170,25 @@
     [doc mouseDown:JFWMouseEvent(NSEventTypeLeftMouseDown, a, _window, 0)];
     CHECK(guide(doc) == nil, "nothing before the drag starts");
     [doc mouseDragged:JFWMouseEvent(NSEventTypeLeftMouseDragged, b, _window, 0)];
-    NSView *g = guide(doc), *gc = guide(_timeline.scrollView.documentView);
-    CHECK(g && gc && fabs(g.frame.origin.y - 149) < 0.5 && g.frame.size.height == 2, "the line at the boundary 150 in the headers: %@", g ? NSStringFromRect(g.frame) : @"none");
-    CHECK(gc && fabs(gc.frame.origin.y - 149) < 0.5, "and in the tracks");
-    JFWTimelineTrackHeaderView *src = nil;
-    for (JFWTimelineTrackHeaderView *h in doc.subviews) if ([h isKindOfClass:[JFWTimelineTrackHeaderView class]] && h.track == 0) src = h;
-    CHECK(src && src.alphaValue < 1, "the dragged header is dimmed");
+    NSView *gc = guide(_timeline.scrollView.documentView);
+    CHECK(guide(doc) == nil, "no line in the header column: the headers make room themselves");
+    CHECK(gc && fabs(gc.frame.origin.y - 149) < 0.5 && gc.frame.size.height == 2, "the line in the tracks at the boundary 150: %@", gc ? NSStringFromRect(gc.frame) : @"none");
+    NSMutableDictionary<NSNumber *, JFWTimelineTrackHeaderView *> *byTrack = [NSMutableDictionary dictionary];
+    for (JFWTimelineTrackHeaderView *h in doc.subviews) if ([h isKindOfClass:[JFWTimelineTrackHeaderView class]]) byTrack[@(h.track)] = h;
+    CHECK(byTrack[@0].frame.origin.y == 115 && byTrack[@0].alphaValue < 1, "the pressed header follows the pointer, semi-transparent: %@ alpha %.2f", NSStringFromRect(byTrack[@0].frame), byTrack[@0].alphaValue);
+    CHECK(doc.subviews.lastObject == byTrack[@0], "above the others");
+    CHECK(byTrack[@1].frame.origin.y == 0 && byTrack[@2].frame.origin.y == 50 && byTrack[@3].frame.origin.y == 150,
+          "tracks 1 and 2 slid up to make room at 100..150: %.0f %.0f %.0f", byTrack[@1].frame.origin.y, byTrack[@2].frame.origin.y, byTrack[@3].frame.origin.y);
+    CHECK(byTrack[@1].alphaValue == 1, "the others stay opaque");
+    // Dragging back above its own row closes the gap again.
+    NSPoint c0 = [doc convertPoint:NSMakePoint(40, 10) toView:nil];
+    [doc mouseDragged:JFWMouseEvent(NSEventTypeLeftMouseDragged, c0, _window, 0)];
+    CHECK(byTrack[@1].frame.origin.y == 50 && byTrack[@2].frame.origin.y == 100, "back at its own place nobody is displaced: %.0f %.0f", byTrack[@1].frame.origin.y, byTrack[@2].frame.origin.y);
+    CHECK(guide(_timeline.scrollView.documentView) == nil, "and the line is gone");
+    [doc mouseDragged:JFWMouseEvent(NSEventTypeLeftMouseDragged, b, _window, 0)];
     [doc mouseUp:JFWMouseEvent(NSEventTypeLeftMouseUp, b, _window, 0)];
     CHECK(guide(doc) == nil && guide(_timeline.scrollView.documentView) == nil, "gone after the drop");
-    for (JFWTimelineTrackHeaderView *h in doc.subviews) if ([h isKindOfClass:[JFWTimelineTrackHeaderView class]]) CHECK(h.alphaValue == 1, "no header stays dimmed");
+    for (JFWTimelineTrackHeaderView *h in doc.subviews) if ([h isKindOfClass:[JFWTimelineTrackHeaderView class]]) CHECK(h.alphaValue == 1, "no header stays transparent");
 }
 
 - (void)testReloadDataCancelsADragInProgress {
