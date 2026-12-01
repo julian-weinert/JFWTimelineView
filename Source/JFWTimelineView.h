@@ -54,6 +54,8 @@ NS_ASSUME_NONNULL_BEGIN
 /// implemented means NO: no reordering. Reordering stays within the track's band (see
 /// -timelineView:trackFloats:): a floating track is moved among the floating tracks, a sinking one among the
 /// sinking tracks, any other among the scrolling ones.
+///
+/// Reordering is off unless the data source implements both this method and -timelineView:moveTrack:toIndex:.
 - (BOOL)timelineView:(JFWTimelineView *)timelineView canMoveTrack:(NSInteger)track;
 
 /// The user dropped `track`'s header at a new place. `index` is the track's index after the move, as in

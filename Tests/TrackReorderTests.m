@@ -14,6 +14,7 @@
 @property BOOL accept;                          // moveTrack:toIndex: returns this (and moves only if YES)
 @property NSMutableArray<NSArray<NSNumber *> *> *calls;
 @property int selectionNotifications;
+@property (copy) NSSet<NSString *> *hiddenSelectors;   // selectors the data source pretends not to implement
 @end
 
 @implementation ReorderDataSource
@@ -39,6 +40,7 @@
     return YES;
 }
 - (void)timelineViewSelectionDidChange:(JFWTimelineView *)tv { _selectionNotifications++; }
+- (BOOL)respondsToSelector:(SEL)s { return [_hiddenSelectors containsObject:NSStringFromSelector(s)] ? NO : [super respondsToSelector:s]; }
 @end
 
 @interface TrackReorderTests : JFWTestCase
@@ -207,5 +209,20 @@
     CHECK(clip.bounds.origin.y > 0, "the tracks scrolled, offset %.1f", clip.bounds.origin.y);
     [doc mouseUp:JFWMouseEvent(NSEventTypeLeftMouseUp, b, _window, 0)];
     CHECK(_ds.calls.count == 1 && [_ds.calls[0][0] integerValue] == 0, "and the drop still reorders: %@", _ds.calls);
+}
+
+/// Off by default: both methods are needed.
+- (void)testReorderingNeedsBothMethods {
+    for (NSString *hidden in @[ @"timelineView:canMoveTrack:", @"timelineView:moveTrack:toIndex:" ]) {
+        [self setUpNames:@[ @"A", @"B", @"C" ]];
+        _ds.hiddenSelectors = [NSSet setWithObject:hidden];
+        NSView *doc = [self headerDocForBand:1];
+        NSPoint a = [doc convertPoint:NSMakePoint(40, 25) toView:nil], b = [doc convertPoint:NSMakePoint(40, 140) toView:nil];
+        [doc mouseDown:JFWMouseEvent(NSEventTypeLeftMouseDown, a, _window, 0)];
+        [doc mouseDragged:JFWMouseEvent(NSEventTypeLeftMouseDragged, b, _window, 0)];
+        for (NSView *v in doc.subviews) CHECK(![NSStringFromClass(v.class) isEqualToString:@"JFWReorderGuideView"], "without %@ no insertion line", hidden);
+        [doc mouseUp:JFWMouseEvent(NSEventTypeLeftMouseUp, b, _window, 0)];
+        CHECK(_ds.calls.count == 0, "without %@ nothing is asked", hidden);
+    }
 }
 @end

@@ -1366,6 +1366,7 @@ static const CGFloat kHeaderEdgeGrabWidth = 4;   // right edge of the column: dr
     NSArray<NSNumber *> *list = _bandTracks[doc.band];
     id<JFWTimelineViewDataSource> ds = _dataSource;
     if (track >= 0 && p.y >= 0 && p.y < _bandHeight[doc.band] && list.count > 1
+        && [ds respondsToSelector:@selector(timelineView:moveTrack:toIndex:)]   // both methods are needed: off by default
         && [ds respondsToSelector:@selector(timelineView:canMoveTrack:)] && [ds timelineView:self canMoveTrack:track]) {
         _reorderTrack = track;
         _reorderBand = doc.band;
