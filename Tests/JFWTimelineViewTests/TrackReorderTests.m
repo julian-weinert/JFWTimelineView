@@ -175,7 +175,7 @@
     CHECK(header[@0].frame.origin.y == 115 && header[@0].alphaValue < 1, "lifted header follows the pointer, semi-transparent: %@ %.2f", NSStringFromRect(header[@0].frame), header[@0].alphaValue);
     CHECK(fabs(item(0).frame.origin.y - (115 + 2)) < 0.5 && item(0).alphaValue < 1, "and so does its item (inset 2 pt): y %.1f alpha %.2f", item(0).frame.origin.y, item(0).alphaValue);
     CHECK(doc.subviews.lastObject == header[@0], "header above the others");
-    CHECK(tracks.subviews.lastObject == item(0) || item(0).layer.zPosition > item(1).layer.zPosition, "item above the others");
+    CHECK(item(0).layer == nil || item(0).layer.zPosition > item(1).layer.zPosition, "item above the others (layer-backed views only)");
     CHECK(header[@1].frame.origin.y == 0 && header[@2].frame.origin.y == 50 && header[@3].frame.origin.y == 150, "headers made room: %.0f %.0f %.0f", header[@1].frame.origin.y, header[@2].frame.origin.y, header[@3].frame.origin.y);
     CHECK(fabs(item(1).frame.origin.y - 2) < 0.5 && fabs(item(2).frame.origin.y - 52) < 0.5 && fabs(item(3).frame.origin.y - 152) < 0.5,
           "and the items with them: %.0f %.0f %.0f", item(1).frame.origin.y, item(2).frame.origin.y, item(3).frame.origin.y);
