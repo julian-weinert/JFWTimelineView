@@ -1,6 +1,6 @@
 //
 //  FloatSinkTests.m
-//  JFWTimeLineViewTests
+//  JFWTimelineViewTests
 //
 //  Floating tracks stick to the top and sinking tracks to the bottom; they shrink the scrollable area.
 //

@@ -1,6 +1,6 @@
 //
 //  TrackHeaderTests.m
-//  JFWTimeLineViewTests
+//  JFWTimelineViewTests
 //
 //  The optional track header column: header views only for visible tracks (reused), a header scroll view that
 //  follows the tracks, wheel events routed to the main scroll view, and a clamped, KVO-visible width.

@@ -1,6 +1,6 @@
 //
 //  JFWTimelineMarkerView.m
-//  JFWTimeLineView
+//  JFWTimelineView
 //
 
 #import "JFWTimelineMarkerView.h"

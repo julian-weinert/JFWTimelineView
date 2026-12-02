@@ -1,6 +1,6 @@
 //
 //  CursorRectTests.m
-//  JFWTimeLineViewTests
+//  JFWTimelineViewTests
 //
 //  The resize cursors are standard cursor rects: item edges, the header column's right edge and the bottom
 //  edges of resizable tracks, and the end marker's handle. These tests record what the views register.

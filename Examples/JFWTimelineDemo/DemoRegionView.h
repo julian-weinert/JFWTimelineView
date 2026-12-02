@@ -1,6 +1,6 @@
 //
 //  DemoRegionView.h
-//  JFWTimeLineDemo
+//  JFWTimelineDemo
 //
 //  Example region subclass: draws a deterministic fake audio waveform.
 //

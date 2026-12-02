@@ -1,6 +1,6 @@
 //
 //  TrackChangeTests.m
-//  JFWTimeLineViewTests
+//  JFWTimelineViewTests
 //
 //  Which items may change track while dragging: the item views' default (regions yes, markers no) and
 //  the data source's canMoveItemAtIndexPath:toTrack: override, asked per proposed target track.

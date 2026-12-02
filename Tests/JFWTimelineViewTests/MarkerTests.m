@@ -1,6 +1,6 @@
 //
 //  MarkerTests.m
-//  JFWTimeLineViewTests
+//  JFWTimelineViewTests
 //
 //  Items with zero duration are markers: a minimum-width frame centred on their time, culled with a margin,
 //  movable but not resizable. Regions in the same timeline resize normally.

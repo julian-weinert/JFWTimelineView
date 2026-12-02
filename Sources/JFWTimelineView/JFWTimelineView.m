@@ -1,6 +1,6 @@
 //
 //  JFWTimelineView.m
-//  JFWTimeLineView
+//  JFWTimelineView
 //
 
 #import <QuartzCore/QuartzCore.h>

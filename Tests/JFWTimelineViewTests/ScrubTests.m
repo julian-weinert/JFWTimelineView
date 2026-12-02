@@ -1,6 +1,6 @@
 //
 //  ScrubTests.m
-//  JFWTimeLineViewTests
+//  JFWTimelineViewTests
 //
 //  Scrubbing in the ruler snaps to item edges, except while the drag runs past the track area and scrolls
 //  the view; that decision never touches the public snapsToGrid property.

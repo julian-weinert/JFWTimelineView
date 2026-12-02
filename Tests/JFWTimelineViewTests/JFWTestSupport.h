@@ -1,6 +1,6 @@
 //
 //  JFWTestSupport.h
-//  JFWTimeLineViewTests
+//  JFWTimelineViewTests
 //
 //  Helpers shared by the unit tests: window-less event delivery, a CHECK macro with printf-style
 //  string-literal messages, and a base class that makes sure NSApplication exists.

@@ -17,12 +17,8 @@ The API is documented in the header comments: start with
 
 ## Using it
 
-**Swift Package Manager.** Add the package (this directory, or its repository) as a dependency and link the
-`JFWTimelineView` product. In Objective-C `@import JFWTimelineView;` (or `#import "JFWTimelineView.h"`), in Swift `import JFWTimelineView`.
-(The headers are flat in `include/`, so the framework-style `<JFWTimelineView/JFWTimelineView.h>` does not resolve.)
-
-**Copying the sources.** Add the contents of `Sources/JFWTimelineView/` (headers from `include/` and the `.m` files) to
-an app target, with ARC on. From a Swift app use a bridging header with `#import "JFWTimelineView.h"`.
+Add the contents of `Sources/JFWTimelineView/` (the headers in `include/` and all `.m` files) to your app target, with
+ARC on, and `#import "JFWTimelineView.h"`. From a Swift app use a bridging header with the same import.
 
 A minimal marker-only timeline:
 
@@ -43,21 +39,26 @@ feature is off.
 ## Layout
 
 ```
-Package.swift
 Sources/JFWTimelineView/        the library
-    include/                    public headers (JFWTimelineView.h is the umbrella header)
+    include/                    public headers (JFWTimelineView.h imports the others)
     *.m, *+Internal.h, ...      implementation and private headers
 Tests/JFWTimelineViewTests/     XCTest unit tests (no host app)
-Examples/JFWTimelineDemo/       a demo app (Xcode project) with transport controls
+Examples/JFWTimelineDemo/       a demo app with transport controls
+JFWTimelineView.xcodeproj       the demo app and the unit tests
 test.sh                         runs the tests
 ```
+
+## Documentation
+
+The public headers are documented with Doxygen-style comments (`@brief`, `@param`, `@return`, ...), which Xcode
+shows in Quick Help and code completion and which Doxygen can turn into HTML. They are checked with `-Wdocumentation`
+(on in the project).
 
 ## Tests and demo
 
 ```bash
-./test.sh                                  # swift test; add --filter SomeTests to narrow it
-open Package.swift                         # or open the package in Xcode: ⌘U runs the tests
-open Examples/JFWTimelineDemo/JFWTimelineDemo.xcodeproj    # the demo app
+./test.sh        # runs the unit tests; pass -only-testing:JFWTimelineViewTests/SomeTests to narrow it
 ```
 
-The demo project compiles the library sources straight from `Sources/JFWTimelineView`.
+Open `JFWTimelineView.xcodeproj` in Xcode to run the demo app (scheme `JFWTimelineDemo`) or the tests (⌘U, scheme
+`JFWTimelineViewTests`).

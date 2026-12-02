@@ -1,6 +1,6 @@
 //
 //  JFWTimelineItemView.m
-//  JFWTimeLineView
+//  JFWTimelineView
 //
 
 #import "JFWTimelineItemView.h"

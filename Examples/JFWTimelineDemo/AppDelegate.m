@@ -1,6 +1,6 @@
 //
 //  AppDelegate.m
-//  JFWTimeLineDemo
+//  JFWTimelineDemo
 //
 //  Builds the demo window (placeholder area on top, timeline + transport at the bottom) and
 //  acts as data source / delegate of the timeline. UI is created in code, no nib.
@@ -139,7 +139,7 @@ static const CGFloat kMarkerLaneHeight = 24;
                                                     NSWindowStyleMaskMiniaturizable | NSWindowStyleMaskResizable
                                             backing:NSBackingStoreBuffered
                                               defer:NO];
-    _window.title = @"JFWTimeLineView Demo";
+    _window.title = @"JFWTimelineView Demo";
     _window.minSize = NSMakeSize(640, 480);
     _window.appearance = [NSAppearance appearanceNamed:NSAppearanceNameDarkAqua];
     [_window center];

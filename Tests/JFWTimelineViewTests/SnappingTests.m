@@ -1,6 +1,6 @@
 //
 //  SnappingTests.m
-//  JFWTimeLineViewTests
+//  JFWTimelineViewTests
 //
 //  Moving and resizing items snaps to the playhead and to other items' edges, falling back to the grid.
 //

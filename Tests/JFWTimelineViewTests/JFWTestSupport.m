@@ -1,6 +1,6 @@
 //
 //  JFWTestSupport.m
-//  JFWTimeLineViewTests
+//  JFWTimelineViewTests
 //
 
 #import "JFWTestSupport.h"

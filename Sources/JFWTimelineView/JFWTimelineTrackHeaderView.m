@@ -1,6 +1,6 @@
 //
 //  JFWTimelineTrackHeaderView.m
-//  JFWTimeLineView
+//  JFWTimelineView
 //
 
 #import "JFWTimelineTrackHeaderView.h"

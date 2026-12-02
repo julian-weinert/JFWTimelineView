@@ -1,6 +1,6 @@
 //
 //  EndMarkerTests.m
-//  JFWTimeLineViewTests
+//  JFWTimelineViewTests
 //
 //  The draggable end marker (song end): present only when the client lets the duration change, client-driven
 //  like the track heights, snapped like item edits, with an extent just past the marker.

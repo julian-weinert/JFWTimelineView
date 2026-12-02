@@ -1,6 +1,6 @@
 //
 //  TrackHeightTests.m
-//  JFWTimeLineViewTests
+//  JFWTimelineViewTests
 //
 //  Resizing track heights by dragging the bottom edge of a track header: entirely client-driven. The timeline
 //  reports the proposed height and re-reads heightOfTrack:; a client that ignores it gets no resize.

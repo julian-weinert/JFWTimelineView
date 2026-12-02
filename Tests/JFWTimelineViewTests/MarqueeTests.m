@@ -1,6 +1,6 @@
 //
 //  MarqueeTests.m
-//  JFWTimeLineViewTests
+//  JFWTimelineViewTests
 //
 //  Drag selection: pressing on empty space and dragging draws a rubber band; the items it touches become
 //  the selection (Command / Shift flip them instead), across the floating, scrolling and sinking bands.

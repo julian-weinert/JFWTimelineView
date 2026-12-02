@@ -1,6 +1,6 @@
 //
 //  DemoModel.m
-//  JFWTimeLineDemo
+//  JFWTimelineDemo
 //
 
 #import "DemoModel.h"

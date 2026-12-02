@@ -1,6 +1,6 @@
 //
 //  ReusePoolTests.m
-//  JFWTimeLineViewTests
+//  JFWTimelineViewTests
 //
 //  The reuse queues keep at most max(48, 2 x the views in use): a dense timeline reuses its views on scroll and
 //  reload, and the surplus is released when few views are in use.

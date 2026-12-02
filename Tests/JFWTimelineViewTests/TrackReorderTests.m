@@ -1,6 +1,6 @@
 //
 //  TrackReorderTests.m
-//  JFWTimeLineViewTests
+//  JFWTimelineViewTests
 //
 //  Reordering tracks by dragging a track header: the client owns the order (canMoveTrack: / moveTrack:toIndex:),
 //  the drop slot is the boundary nearest the pointer, a drag stays inside its band, and the selection follows.
