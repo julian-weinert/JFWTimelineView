@@ -149,13 +149,16 @@
     [_content mouseDown:JFWMouseEvent(NSEventTypeLeftMouseDown, [_content convertPoint:a toView:nil], _window, opt)];
     [_content mouseDragged:JFWMouseEvent(NSEventTypeLeftMouseDragged, [_content convertPoint:NSMakePoint(a.x + 100, a.y) toView:nil], _window, opt)];
     int ghosts = 0;
-    for (CALayer *l in _content.layer.sublayers) if (l.zPosition == -0.05 && l.opacity == 1) ghosts++;
+    for (CALayer *l in _content.layer.sublayers) if (l.zPosition == 0.05 && l.opacity == 1) ghosts++;
     CHECK(ghosts == 1, "one original left behind, at full opacity: %d", ghosts);
     NSView *dragged = [_timeline viewForItemAtIndexPath:[self path:0 :0]];
     CHECK(dragged.alphaValue < 1 && dragged.alphaValue > 0.5, "the dragged copy is slightly transparent: %.2f", dragged.alphaValue);
+    CHECK(dragged.layer == nil || dragged.layer.zPosition > 0.05, "and above its original");
+    // The content view draws its lanes in a sublayer at z 0: the original must be above it to be seen at all.
+    for (CALayer *l in _content.layer.sublayers) if (l.zPosition == 0.05) CHECK(l.zPosition > 0, "above the content view's own drawing layer");
     [_content mouseDragged:JFWMouseEvent(NSEventTypeLeftMouseDragged, [_content convertPoint:NSMakePoint(a.x + 110, a.y) toView:nil], _window, 0)];   // Option released
     ghosts = 0;
-    for (CALayer *l in _content.layer.sublayers) if (l.zPosition == -0.05) ghosts++;
+    for (CALayer *l in _content.layer.sublayers) if (l.zPosition == 0.05) ghosts++;
     CHECK(ghosts == 0 && dragged.alphaValue == 1, "gone, and the item opaque again, when Option is released");
     [_content mouseUp:JFWMouseEvent(NSEventTypeLeftMouseUp, [_content convertPoint:NSMakePoint(a.x + 110, a.y) toView:nil], _window, 0)];
 }

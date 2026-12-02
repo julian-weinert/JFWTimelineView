@@ -2437,7 +2437,7 @@ static BOOL JFWLayerYRunsDown(NSView *view) {
     if (!visible) {
         for (CALayer *g in _dragGhosts) [g removeFromSuperlayer];
         _dragGhosts = nil;
-        for (JFWDragItem *it in _dragOrder) _visibleViews[it.path].alphaValue = 1;
+        for (JFWDragItem *it in _dragOrder) { _visibleViews[it.path].alphaValue = 1; _visibleViews[it.path].layer.zPosition = 0; }
         [NSCursor.arrowCursor set];
         return;
     }
@@ -2452,8 +2452,9 @@ static BOOL JFWLayerYRunsDown(NSView *view) {
         CALayer *ghost = [CALayer layer];
         ghost.contents = (__bridge id)rep.CGImage;
         ghost.contentsScale = self.window.backingScaleFactor ?: 1;
-        ghost.zPosition = -0.05;   // below the items, above the lanes
-        v.alphaValue = 0.7;        // the dragged copy
+        ghost.zPosition = 0.05;    // above the content view's own drawing layer (lanes, grid) and the items (0), below the dragged copies
+        v.alphaValue = 0.7;        // the dragged copy ...
+        v.layer.zPosition = 0.2;   // ... above its original
         const CGFloat top = JFWLayerYRunsDown(content) ? f.origin.y : content.bounds.size.height - NSMaxY(f);
         ghost.frame = CGRectMake(f.origin.x, top, f.size.width, f.size.height);
         [content.layer addSublayer:ghost];
