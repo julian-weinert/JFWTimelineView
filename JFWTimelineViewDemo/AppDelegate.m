@@ -228,6 +228,7 @@ static const CGFloat kMarkerLaneHeight = 24;
     [_timeline registerClass:[JFWTimelineMarkerView class] forIdentifier:kMarkerIdentifier];
     [_timeline registerClass:[JFWTimelineTrackHeaderView class] forIdentifier:kHeaderIdentifier];
     _timeline.delegate = self;
+    [_timeline registerForDraggedTypes:@[ NSPasteboardTypeFileURL ]];   // files dropped from the Finder become regions
     _timeline.dataSource = self;   // triggers the first reloadData
     [bottom addSubview:_timeline];
 
@@ -347,6 +348,32 @@ static const CGFloat kMarkerLaneHeight = 24;
 
 // The Master track's region is part of the furniture: it cannot be selected (and so not touched).
 - (BOOL)timelineView:(JFWTimelineView *)tv canSelectItemAtIndexPath:(NSIndexPath *)p { return !_model.tracks[p.track].sinks; }
+
+// Drag and drop across the view boundary (moving inside the timeline does not use it): files from the Finder are
+// dropped on the scrolling tracks and become four-second regions; regions dragged out leave as their name.
+- (NSDragOperation)timelineView:(JFWTimelineView *)tv validateDrop:(id<NSDraggingInfo>)info proposedTrack:(NSInteger *)track proposedTime:(JFWTime *)time {
+    DemoTrack *target = _model.tracks[*track];
+    const BOOL hasFiles = [info.draggingPasteboard canReadObjectForClasses:@[ NSURL.class ] options:@{ NSPasteboardURLReadingFileURLsOnlyKey: @YES }];
+    return (hasFiles && !target.isMarkerLane && !target.sinks) ? NSDragOperationCopy : NSDragOperationNone;
+}
+
+- (BOOL)timelineView:(JFWTimelineView *)tv acceptDrop:(id<NSDraggingInfo>)info onTrack:(NSInteger)track atTime:(JFWTime)time {
+    NSArray<NSURL *> *files = [info.draggingPasteboard readObjectsForClasses:@[ NSURL.class ] options:@{ NSPasteboardURLReadingFileURLsOnlyKey: @YES }];
+    JFWTime start = time;
+    for (NSURL *file in files) {
+        DemoRegion *region = [[DemoRegion alloc] init];
+        region.name = file.lastPathComponent;
+        region.range = JFWTimeRangeMake(start, 4);
+        region.seed = (NSUInteger)(start * 1000) + 1;
+        [_model.tracks[track] insertRegion:region];
+        start += 4;
+    }
+    return files.count > 0;
+}
+
+- (id<NSPasteboardWriting>)timelineView:(JFWTimelineView *)tv pasteboardWriterForItemAtIndexPath:(NSIndexPath *)p {
+    return _model.tracks[p.track].regions[p.item].name;
+}
 
 // Locking: a convenience for "may not move, may not resize", with a lock icon and a darker look. Toggled with the
 // Edit menu (Command-L) for the selected regions; the timeline re-reads the item's state when it is reloaded.

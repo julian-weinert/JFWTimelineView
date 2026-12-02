@@ -109,7 +109,7 @@
     [self setUpPinned:NO];
     NSView *doc = [self document];
     CALayer *layer = nil;
-    for (CALayer *l in _timeline.layer.sublayers) if (l.borderWidth == 1) layer = l;
+    for (CALayer *l in _timeline.layer.sublayers) if (l.zPosition == 101) layer = l;   // the rubber band: above the playhead (100)
     CHECK(layer != nil && layer.hidden, "a hidden rubber band layer exists on the timeline view");
     CHECK(layer.zPosition > [[_timeline valueForKey:@"playheadLine"] zPosition], "above the playhead");
     NSPoint a = [doc convertPoint:NSMakePoint(400, 20) toView:nil], b = [doc convertPoint:NSMakePoint(200, 70) toView:nil];
@@ -128,7 +128,7 @@
     [self setUpPinned:YES];
     NSView *doc = [self document];
     CALayer *layer = nil;
-    for (CALayer *l in _timeline.layer.sublayers) if (l.borderWidth == 1) layer = l;
+    for (CALayer *l in _timeline.layer.sublayers) if (l.zPosition == 101) layer = l;   // the rubber band: above the playhead (100)
     const NSRect area = _timeline.scrollView.frame;
     NSPoint a = [doc convertPoint:NSMakePoint(300, 100) toView:nil], b = [doc convertPoint:NSMakePoint(-500, -300) toView:nil];   // far left and up: over the header column and the ruler
     [doc mouseDown:JFWMouseEvent(NSEventTypeLeftMouseDown, a, _window, 0)];

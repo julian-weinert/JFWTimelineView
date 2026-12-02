@@ -71,7 +71,7 @@ typedef NS_ENUM(NSInteger, JFWDragMode) {
 
 #pragma mark - Content (document) view
 
-@interface JFWTimelineContentView : NSView
+@interface JFWTimelineContentView : NSView <NSDraggingSource>
 @property (nonatomic, weak) JFWTimelineView *owner;
 /// 0 floating (a strip pinned above the scrolling area), 1 scrolling (the document view), 2 sinking (below).
 @property (nonatomic, assign) NSInteger band;
@@ -94,6 +94,11 @@ typedef NS_ENUM(NSInteger, JFWDragMode) {
 - (void)contentSelectAll;
 - (void)contentDeleteSelection;
 - (void)contentAddCursorRectsInBand:(NSInteger)band;
+- (NSDragOperation)contentDraggingUpdated:(id<NSDraggingInfo>)info inBand:(NSInteger)band;
+- (void)contentDraggingExited;
+- (BOOL)contentPerformDrop:(id<NSDraggingInfo>)info;
+- (NSDragOperation)contentSourceOperationMaskForContext:(NSDraggingContext)context;
+- (void)contentDraggedItemsEndedWithOperation:(NSDragOperation)operation;
 @end
 
 @implementation JFWTimelineContentView
@@ -136,6 +141,22 @@ typedef NS_ENUM(NSInteger, JFWDragMode) {
 - (void)resetCursorRects {
     [super resetCursorRects];
     [self.owner contentAddCursorRectsInBand:_band];
+}
+
+#pragma mark Drops and dragging out (see the data source's drop methods)
+
+- (NSDragOperation)draggingEntered:(id<NSDraggingInfo>)info { return [self.owner contentDraggingUpdated:info inBand:_band]; }
+- (NSDragOperation)draggingUpdated:(id<NSDraggingInfo>)info { return [self.owner contentDraggingUpdated:info inBand:_band]; }
+- (void)draggingExited:(nullable id<NSDraggingInfo>)info    { [self.owner contentDraggingExited]; }
+- (BOOL)prepareForDragOperation:(id<NSDraggingInfo>)info    { return YES; }
+- (BOOL)performDragOperation:(id<NSDraggingInfo>)info       { return [self.owner contentPerformDrop:info]; }
+- (void)draggingEnded:(id<NSDraggingInfo>)info              { [self.owner contentDraggingExited]; }
+
+- (NSDragOperation)draggingSession:(NSDraggingSession *)session sourceOperationMaskForDraggingContext:(NSDraggingContext)context {
+    return [self.owner contentSourceOperationMaskForContext:context];
+}
+- (void)draggingSession:(NSDraggingSession *)session endedAtPoint:(NSPoint)screenPoint operation:(NSDragOperation)operation {
+    [self.owner contentDraggedItemsEndedWithOperation:operation];
 }
 
 - (void)mouseDown:(NSEvent *)e    { [self.owner contentMouseDown:e inBand:_band]; }
@@ -213,6 +234,12 @@ typedef NS_ENUM(NSInteger, JFWDragMode) {
     JFWTimelineHeaderView *_header;
     CALayer *_playheadLayer;   // the playhead line over the whole track area
     CALayer *_marqueeLayer;    // the rubber band, above the playhead
+    NSArray<NSPasteboardType> *_dropTypes;   // what the client registered for; the content views register only while drops are implemented
+    BOOL _dropValid;                         // the last validation said yes ...
+    NSInteger _dropTrack;                    // ... for this track ...
+    JFWTime _dropTime;                       // ... and time
+    CALayer *_dropRowLayer, *_dropLineLayer; // the drop indicator: the target track's row and a line at the time
+    NSArray<NSIndexPath *> *_draggedOutPaths;
     JFWTimelineHeaderColumnView *_headerColumn;   // track headers: column, synchronised scroll view, document
     NSScrollView *_headerScroll;
     JFWTimelineHeaderDocView *_headerDoc;
@@ -285,6 +312,8 @@ static const JFWTime kMinimumItemDuration = 0.05;
 static const CGFloat kEditSnapPixels = 8;    // same for moving and resizing items
 static const CGFloat kScrubSnapPixels = 8;   // how close (in points) the scrub position must be to a region edge to snap
 
+static BOOL JFWLayerYRunsDown(NSView *view);
+
 #pragma mark Init
 
 - (instancetype)initWithFrame:(NSRect)frameRect {
@@ -342,6 +371,20 @@ static const CGFloat kScrubSnapPixels = 8;   // how close (in points) the scrub 
     _marqueeLayer.zPosition = 101;   // above the playhead (100)
     _marqueeLayer.hidden = YES;
     [self.layer addSublayer:_marqueeLayer];
+
+    // The drop indicator of a drag onto the timeline: the target row, tinted, and a line at the drop time.
+    _dropRowLayer = [CALayer layer];
+    _dropRowLayer.backgroundColor = [NSColor.controlAccentColor colorWithAlphaComponent:0.18].CGColor;
+    _dropRowLayer.borderColor = [NSColor.controlAccentColor colorWithAlphaComponent:0.7].CGColor;
+    _dropRowLayer.borderWidth = 1;
+    _dropRowLayer.zPosition = 99;   // above the items, below the playhead
+    _dropRowLayer.hidden = YES;
+    [self.layer addSublayer:_dropRowLayer];
+    _dropLineLayer = [CALayer layer];
+    _dropLineLayer.backgroundColor = NSColor.controlAccentColor.CGColor;
+    _dropLineLayer.zPosition = 99;
+    _dropLineLayer.hidden = YES;
+    [self.layer addSublayer:_dropLineLayer];
 
     _content = [[JFWTimelineContentView alloc] initWithFrame:NSMakeRect(0, 0, 100, 100)];
     _content.owner = self;
@@ -522,6 +565,7 @@ static const CGFloat kEndMarkerMargin = 48;   // how far the scrollable area rea
             if (band == 0) _floatContent = nil; else _sinkContent = nil;
         }
     }
+    [self updateDragRegistration];   // new strips take drops too
 }
 
 - (void)updateContentSize {
@@ -606,6 +650,170 @@ static const CGFloat kEndMarkerMargin = 48;   // how far the scrollable area rea
 - (void)setDataSource:(id<JFWTimelineViewDataSource>)dataSource {
     _dataSource = dataSource;
     [self reloadData];
+}
+
+#pragma mark Drag and drop
+
+/// The content views take drops only while the data source implements both drop methods; the types are the ones the
+/// client registered.
+- (void)updateDragRegistration {
+    id<JFWTimelineViewDataSource> ds = _dataSource;
+    const BOOL on = _dropTypes.count && [ds respondsToSelector:@selector(timelineView:validateDrop:proposedTrack:proposedTime:)]
+        && [ds respondsToSelector:@selector(timelineView:acceptDrop:onTrack:atTime:)];
+    for (JFWTimelineContentView *c in [self bandContents]) {
+        if (on) [c registerForDraggedTypes:_dropTypes]; else [c unregisterDraggedTypes];
+    }
+}
+
+- (void)registerForDraggedTypes:(NSArray<NSPasteboardType> *)types {
+    _dropTypes = [types copy];
+    [self updateDragRegistration];
+}
+
+- (void)unregisterDraggedTypes {
+    _dropTypes = nil;
+    [self updateDragRegistration];
+}
+
+- (void)hideDropIndicator {
+    [CATransaction begin];
+    [CATransaction setDisableActions:YES];
+    _dropRowLayer.hidden = _dropLineLayer.hidden = YES;
+    [CATransaction commit];
+}
+
+/// Shows the drop indicator on a track at a time.
+- (void)showDropIndicatorOnTrack:(NSInteger)track atTime:(JFWTime)time {
+    JFWTrackCache *c = _tracks[track];
+    JFWTimelineContentView *content = [self contentViewForBand:c->band];
+    const NSRect area = _scrollView.frame;
+    const NSRect row = NSIntersectionRect([self convertRect:NSMakeRect(0, c->y, content.frame.size.width, c->height) fromView:content], area);
+    const NSRect line = NSIntersectionRect([self convertRect:NSMakeRect(time * _pixelsPerSecond - 1, c->y, 2, c->height) fromView:content], area);
+    const BOOL down = JFWLayerYRunsDown(self);
+    [CATransaction begin];
+    [CATransaction setDisableActions:YES];
+    _dropRowLayer.hidden = NSIsEmptyRect(row);
+    if (!NSIsEmptyRect(row)) _dropRowLayer.frame = CGRectMake(row.origin.x, down ? row.origin.y : self.bounds.size.height - NSMaxY(row), row.size.width, row.size.height);
+    _dropLineLayer.hidden = NSIsEmptyRect(line);
+    if (!NSIsEmptyRect(line)) _dropLineLayer.frame = CGRectMake(line.origin.x, down ? line.origin.y : self.bounds.size.height - NSMaxY(line), line.size.width, line.size.height);
+    [CATransaction commit];
+}
+
+/// Scrolls the view while a drag hovers near its edges (on every dragging update).
+- (void)autoscrollForDragAtWindowPoint:(NSPoint)windowPoint {
+    NSClipView *clip = _scrollView.contentView;
+    const NSPoint p = [clip convertPoint:windowPoint fromView:nil];
+    const CGFloat zone = 30;
+    const NSSize size = clip.bounds.size;
+    if (p.x < zone) [self scrollToOffsetX:self.scrollOffsetX - MAX((zone - p.x) / 2, 1)];
+    else if (p.x > size.width - zone) [self scrollToOffsetX:self.scrollOffsetX + MAX((p.x - (size.width - zone)) / 2, 1)];
+    const NSEdgeInsets insets = _scrollView.contentInsets;
+    const CGFloat topEdge = insets.top, bottomEdge = size.height - insets.bottom;
+    CGFloat dy = 0;
+    if (p.y < topEdge + zone && p.y >= topEdge - zone) dy = -MAX((topEdge + zone - p.y) / 2, 1);
+    else if (p.y > bottomEdge - zone && p.y <= bottomEdge + zone) dy = MAX((p.y - (bottomEdge - zone)) / 2, 1);
+    if (dy != 0) {
+        NSRect target = clip.bounds;
+        target.origin.y += dy;
+        [clip scrollToPoint:[clip constrainBoundsRect:target].origin];
+        [_scrollView reflectScrolledClipView:clip];
+    }
+}
+
+/// Asks the data source on every dragging update (see -timelineView:validateDrop:proposedTrack:proposedTime:).
+- (NSDragOperation)contentDraggingUpdated:(id<NSDraggingInfo>)info inBand:(NSInteger)band {
+    id<JFWTimelineViewDataSource> ds = _dataSource;
+    _dropValid = NO;
+    if (![ds respondsToSelector:@selector(timelineView:validateDrop:proposedTrack:proposedTime:)]
+        || ![ds respondsToSelector:@selector(timelineView:acceptDrop:onTrack:atTime:)]) {
+        [self hideDropIndicator];
+        return NSDragOperationNone;
+    }
+    [self autoscrollForDragAtWindowPoint:info.draggingLocation];
+    JFWTimelineContentView *content = [self contentViewForBand:band];
+    const NSPoint p = [content convertPoint:info.draggingLocation fromView:nil];
+    NSInteger track = [self trackIndexAtY:p.y inBand:band];
+    if (track < 0) {   // a band without tracks
+        [self hideDropIndicator];
+        return NSDragOperationNone;
+    }
+    const BOOL snap = _snapsToGrid && !(NSEvent.modifierFlags & NSEventModifierFlagOption);
+    BOOL hit;
+    JFWTime time = [self snappedEdge:MAX(0, p.x / _pixelsPerSecond) enabled:snap hit:&hit];
+    const NSDragOperation operation = [ds timelineView:self validateDrop:info proposedTrack:&track proposedTime:&time];
+    track = MIN(MAX(track, 0), (NSInteger)_tracks.count - 1);
+    time = MAX(time, 0);
+    if (operation == NSDragOperationNone) {
+        [self hideDropIndicator];
+        return NSDragOperationNone;
+    }
+    _dropValid = YES;
+    _dropTrack = track;
+    _dropTime = time;
+    [self showDropIndicatorOnTrack:track atTime:time];
+    return operation;
+}
+
+- (void)contentDraggingExited {
+    _dropValid = NO;
+    [self hideDropIndicator];
+}
+
+/// Takes the drop the last validation approved.
+- (BOOL)contentPerformDrop:(id<NSDraggingInfo>)info {
+    id<JFWTimelineViewDataSource> ds = _dataSource;
+    const BOOL valid = _dropValid;
+    [self contentDraggingExited];
+    if (!valid || ![ds respondsToSelector:@selector(timelineView:acceptDrop:onTrack:atTime:)]) return NO;
+    const BOOL taken = [ds timelineView:self acceptDrop:info onTrack:_dropTrack atTime:_dropTime];
+    if (taken) [self reloadData];
+    return taken;
+}
+
+- (NSDragOperation)contentSourceOperationMaskForContext:(NSDraggingContext)context {
+    id<JFWTimelineViewDataSource> ds = _dataSource;
+    if ([ds respondsToSelector:@selector(timelineView:sourceOperationMaskForDraggingContext:)]) {
+        return [ds timelineView:self sourceOperationMaskForDraggingContext:context];
+    }
+    return NSDragOperationCopy;
+}
+
+- (void)contentDraggedItemsEndedWithOperation:(NSDragOperation)operation {
+    id<JFWTimelineViewDataSource> ds = _dataSource;
+    NSArray<NSIndexPath *> *paths = _draggedOutPaths;
+    _draggedOutPaths = nil;
+    if (paths.count && [ds respondsToSelector:@selector(timelineView:didDragItemsAtIndexPaths:operation:)]) {
+        [ds timelineView:self didDragItemsAtIndexPaths:paths operation:operation];
+    }
+}
+
+/// During a move drag, when the pointer leaves the timeline: hands the dragged items to AppKit as a dragging session
+/// (if the data source has pasteboard writers for them) and cancels the timeline's own drag. Returns whether it did.
+- (BOOL)beginExternalDragIfLeftBounds:(NSEvent *)event {
+    id<JFWTimelineViewDataSource> ds = _dataSource;
+    if (![ds respondsToSelector:@selector(timelineView:pasteboardWriterForItemAtIndexPath:)]) return NO;
+    if (NSPointInRect([self convertPoint:event.locationInWindow fromView:nil], self.bounds)) return NO;
+    NSMutableArray<NSDraggingItem *> *items = [NSMutableArray array];
+    NSMutableArray<NSIndexPath *> *paths = [NSMutableArray array];
+    JFWTimelineContentView *source = _dragContent;
+    for (JFWDragItem *it in _dragOrder) {
+        JFWTimelineItemView *v = _visibleViews[it.path];
+        id<NSPasteboardWriting> writer = v ? [ds timelineView:self pasteboardWriterForItemAtIndexPath:it.path] : nil;
+        if (!writer) continue;
+        NSBitmapImageRep *rep = [v bitmapImageRepForCachingDisplayInRect:v.bounds];
+        [v cacheDisplayInRect:v.bounds toBitmapImageRep:rep];
+        NSImage *image = [[NSImage alloc] initWithSize:v.bounds.size];
+        [image addRepresentation:rep];
+        NSDraggingItem *item = [[NSDraggingItem alloc] initWithPasteboardWriter:writer];
+        [item setDraggingFrame:[source convertRect:v.bounds fromView:v] contents:image];
+        [items addObject:item];
+        [paths addObject:it.path];
+    }
+    if (!items.count) return NO;
+    [self cancelDragState];   // the items return to their places
+    _draggedOutPaths = paths;
+    [source beginDraggingSessionWithItems:items event:event source:source];
+    return YES;
 }
 
 - (void)setDelegate:(id<JFWTimelineViewDelegate>)delegate {
@@ -1180,6 +1388,7 @@ static const NSUInteger kMinimumPoolSize = 48;
     for (NSView *v in _visibleHeaders.allValues) [self recycleView:v];
     [_visibleHeaders removeAllObjects];
     [self cancelDragState];
+    [self updateDragRegistration];
     [self refreshHeadersEnabled];
     [self refreshEndMarkerState];
 
@@ -2072,6 +2281,7 @@ static BOOL JFWLayerYRunsDown(NSView *view) {
     if (_marqueeArmed) { [self marqueeDragged:event]; return; }
     if (_dragMode == JFWDragModeNone || !_dragAnchor) return;
 
+    if (_dragActive && _dragMode == JFWDragModeMove && [self beginExternalDragIfLeftBounds:event]) return;   // dragging out
     [_content autoscroll:event];   // only the scrolling band's content can scroll; pinned strips just follow x
     NSPoint p = [_dragContent convertPoint:event.locationInWindow fromView:nil];
     CGFloat dx = p.x - _dragStart.x, dy = p.y - _dragStart.y;
