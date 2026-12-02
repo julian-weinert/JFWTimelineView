@@ -1,6 +1,6 @@
 //
 //  AppDelegate.m
-//  JFWTimelineDemo
+//  JFWTimelineViewDemo
 //
 //  Builds the demo window (placeholder area on top, timeline + transport at the bottom) and
 //  acts as data source / delegate of the timeline. UI is created in code, no nib.

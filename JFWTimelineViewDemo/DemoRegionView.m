@@ -1,6 +1,6 @@
 //
 //  DemoRegionView.m
-//  JFWTimelineDemo
+//  JFWTimelineViewDemo
 //
 
 #import "DemoRegionView.h"

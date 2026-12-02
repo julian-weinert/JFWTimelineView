@@ -13,12 +13,11 @@ holding regions or point markers, a track header column, and the editing behavio
   that stay pinned to the top or bottom, and an end marker the user can drag to change the duration.
 
 The API is documented in the header comments: start with
-[`JFWTimelineView.h`](Sources/JFWTimelineView/include/JFWTimelineView.h).
+[`JFWTimelineView.h`](JFWTimelineView/JFWTimelineView.h).
 
 ## Using it
 
-Add the contents of `Sources/JFWTimelineView/` (the headers in `include/` and all `.m` files) to your app target, with
-ARC on, and `#import "JFWTimelineView.h"`. From a Swift app use a bridging header with the same import.
+Add the contents of the `JFWTimelineView/` folder (all headers and `.m` files) to your app target, with ARC on, and `#import "JFWTimelineView.h"`. From a Swift app use a bridging header with the same import.
 
 A minimal marker-only timeline:
 
@@ -39,11 +38,9 @@ feature is off.
 ## Layout
 
 ```
-Sources/JFWTimelineView/        the library
-    include/                    public headers (JFWTimelineView.h imports the others)
-    *.m, *+Internal.h, ...      implementation and private headers
-Tests/JFWTimelineViewTests/     XCTest unit tests (no host app)
-Examples/JFWTimelineDemo/       a demo app with transport controls
+JFWTimelineView/                the library; JFWTimelineView.h is the main header
+JFWTimelineViewTests/           XCTest unit tests (no host app)
+JFWTimelineViewDemo/            a demo app with transport controls
 JFWTimelineView.xcodeproj       the demo app and the unit tests
 test.sh                         runs the tests
 ```
@@ -60,7 +57,7 @@ shows in Quick Help and code completion and which Doxygen can turn into HTML. Th
 ./test.sh        # runs the unit tests; pass -only-testing:JFWTimelineViewTests/SomeTests to narrow it
 ```
 
-Open `JFWTimelineView.xcodeproj` in Xcode to run the demo app (scheme `JFWTimelineDemo`) or the tests (⌘U, scheme
+Open `JFWTimelineView.xcodeproj` in Xcode to run the demo app (scheme `JFWTimelineViewDemo`) or the tests (⌘U, scheme
 `JFWTimelineViewTests`).
 
 ## License

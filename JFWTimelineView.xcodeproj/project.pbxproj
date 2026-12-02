@@ -62,30 +62,30 @@
 		5D35C01B6ECBDE9E27F42824 /* JFWTimelineHeaderView.m */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.objc; path = JFWTimelineHeaderView.m; sourceTree = "<group>"; };
 		6BAB5DCFEC56FFE9242B4FEF /* DemoRegionView.h */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.h; path = DemoRegionView.h; sourceTree = "<group>"; };
 		72E269939AC7274365C6E9E5 /* SnappingTests.m */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.objc; path = SnappingTests.m; sourceTree = "<group>"; };
-		7F080E00486AD008E3E2E7EB /* JFWTimelineMarkerView.h */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.h; path = include/JFWTimelineMarkerView.h; sourceTree = "<group>"; };
+		7F080E00486AD008E3E2E7EB /* JFWTimelineMarkerView.h */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.h; path = JFWTimelineMarkerView.h; sourceTree = "<group>"; };
 		8A70E3D34979DC1BC90C2E4D /* AppDelegate.m */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.objc; path = AppDelegate.m; sourceTree = "<group>"; };
 		9532F08CEC76027AA70316BA /* XCTest.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = XCTest.framework; path = Platforms/MacOSX.platform/Developer/SDKs/MacOSX26.0.sdk/System/Library/Frameworks/XCTest.framework; sourceTree = DEVELOPER_DIR; };
-		99A7E41BAEB6CAF70FF49EF1 /* JFWTimelineTypes.h */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.h; path = include/JFWTimelineTypes.h; sourceTree = "<group>"; };
+		99A7E41BAEB6CAF70FF49EF1 /* JFWTimelineTypes.h */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.h; path = JFWTimelineTypes.h; sourceTree = "<group>"; };
 		9A075C561E40CE6AD89F15A9 /* JFWTimelineItemView.m */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.objc; path = JFWTimelineItemView.m; sourceTree = "<group>"; };
 		AC080691C877FB576585736F /* EndMarkerTests.m */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.objc; path = EndMarkerTests.m; sourceTree = "<group>"; };
 		B7CA57F989584F08535DBB2A /* DemoModel.m */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.objc; path = DemoModel.m; sourceTree = "<group>"; };
 		C0FD3718099A950626379402 /* JFWTimelineTrackHeaderView.m */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.objc; path = JFWTimelineTrackHeaderView.m; sourceTree = "<group>"; };
 		C1D484A0D3A89090E0426FA8 /* JFWTestSupport.m */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.objc; path = JFWTestSupport.m; sourceTree = "<group>"; };
-		C2CD907AB92EF947F0C6C46A /* JFWTimelineRegionView.h */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.h; path = include/JFWTimelineRegionView.h; sourceTree = "<group>"; };
+		C2CD907AB92EF947F0C6C46A /* JFWTimelineRegionView.h */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.h; path = JFWTimelineRegionView.h; sourceTree = "<group>"; };
 		C4A374DA2DED82C0D697B614 /* JFWTimelineView+Internal.h */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.h; path = "JFWTimelineView+Internal.h"; sourceTree = "<group>"; };
 		C4E3D27B23B23F8DA94DBCB3 /* main.m */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.objc; path = main.m; sourceTree = "<group>"; };
 		C7D6D66BCC77C9BA2E96D00B /* DemoModel.h */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.h; path = DemoModel.h; sourceTree = "<group>"; };
 		C816644CC2BD8AE7061C8E3A /* TrackChangeTests.m */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.objc; path = TrackChangeTests.m; sourceTree = "<group>"; };
 		CA94CA4B21022AD6E9DA5FA7 /* JFWTimelineMarkerView.m */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.objc; path = JFWTimelineMarkerView.m; sourceTree = "<group>"; };
 		CD634C503ECBC90CD83136C2 /* Cocoa.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Cocoa.framework; path = Platforms/MacOSX.platform/Developer/SDKs/MacOSX26.0.sdk/System/Library/Frameworks/Cocoa.framework; sourceTree = DEVELOPER_DIR; };
-		D0573DCE2F40C4D5AB091764 /* JFWTimelineView.h */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.h; path = include/JFWTimelineView.h; sourceTree = "<group>"; };
+		D0573DCE2F40C4D5AB091764 /* JFWTimelineView.h */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.h; path = JFWTimelineView.h; sourceTree = "<group>"; };
 		D34C3492F793F3F6EE788A05 /* AppDelegate.h */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.h; path = AppDelegate.h; sourceTree = "<group>"; };
 		DD2912CBF90B6DEC29C1B4FA /* MarkerTests.m */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.objc; path = MarkerTests.m; sourceTree = "<group>"; };
-		DEA5C3E37C4E9EEC9AF09A66 /* JFWTimelineItemView.h */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.h; path = include/JFWTimelineItemView.h; sourceTree = "<group>"; };
-		E06E8DF233E47689155EF946 /* JFWTimelineTrackHeaderView.h */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.h; path = include/JFWTimelineTrackHeaderView.h; sourceTree = "<group>"; };
+		DEA5C3E37C4E9EEC9AF09A66 /* JFWTimelineItemView.h */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.h; path = JFWTimelineItemView.h; sourceTree = "<group>"; };
+		E06E8DF233E47689155EF946 /* JFWTimelineTrackHeaderView.h */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.h; path = JFWTimelineTrackHeaderView.h; sourceTree = "<group>"; };
 		EE2BD4179757F582D736E093 /* JFWTestSupport.h */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.h; path = JFWTestSupport.h; sourceTree = "<group>"; };
 		EF07FE067CB23A4F6F080A2D /* JFWTimelineRegionView.m */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.objc; path = JFWTimelineRegionView.m; sourceTree = "<group>"; };
-		FCE2C24C25CF50AD155D6F59 /* JFWTimelineDemo.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = JFWTimelineDemo.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		FCE2C24C25CF50AD155D6F59 /* JFWTimelineViewDemo.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = JFWTimelineViewDemo.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		FD817840C351E34DF1EC911E /* QuartzCore.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = QuartzCore.framework; path = Platforms/MacOSX.platform/Developer/SDKs/MacOSX26.0.sdk/System/Library/Frameworks/QuartzCore.framework; sourceTree = DEVELOPER_DIR; };
 /* End PBXFileReference section */
 
@@ -125,7 +125,7 @@
 		1387DE7161861AB7D0A5DE67 /* Products */ = {
 			isa = PBXGroup;
 			children = (
-				FCE2C24C25CF50AD155D6F59 /* JFWTimelineDemo.app */,
+				FCE2C24C25CF50AD155D6F59 /* JFWTimelineViewDemo.app */,
 				5681C33115BF2FE4ECE64F3F /* JFWTimelineViewTests.xctest */,
 			);
 			name = Products;
@@ -158,7 +158,7 @@
 				E06E8DF233E47689155EF946 /* JFWTimelineTrackHeaderView.h */,
 				C0FD3718099A950626379402 /* JFWTimelineTrackHeaderView.m */,
 			);
-			path = Sources/JFWTimelineView;
+			path = JFWTimelineView;
 			sourceTree = "<group>";
 		};
 		D8447490D5AFBAFF73F4A5D3 /* Demo */ = {
@@ -172,7 +172,7 @@
 				4B5C268EA47E9650032FBC65 /* DemoRegionView.m */,
 				C4E3D27B23B23F8DA94DBCB3 /* main.m */,
 			);
-			path = Examples/JFWTimelineDemo;
+			path = JFWTimelineViewDemo;
 			sourceTree = "<group>";
 		};
 		EE2F684F7D51AFA600C943BF /* Tests */ = {
@@ -194,7 +194,7 @@
 				53EA9379EA3990F68C699712 /* TrackHeightTests.m */,
 			);
 			name = Tests;
-			path = Tests/JFWTimelineViewTests;
+			path = JFWTimelineViewTests;
 			sourceTree = "<group>";
 		};
 		FE4D6D59BD8B614669E9A472 = {
@@ -211,9 +211,9 @@
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
-		27028A651449AF123F668895 /* JFWTimelineDemo */ = {
+		27028A651449AF123F668895 /* JFWTimelineViewDemo */ = {
 			isa = PBXNativeTarget;
-			buildConfigurationList = 694D1363016D9D1B41F5633F /* Build configuration list for PBXNativeTarget "JFWTimelineDemo" */;
+			buildConfigurationList = 694D1363016D9D1B41F5633F /* Build configuration list for PBXNativeTarget "JFWTimelineViewDemo" */;
 			buildPhases = (
 				F08EE2C8DFAC1AFDCC60BF0F /* Sources */,
 				5E717BF0E4F777FB68143863 /* Frameworks */,
@@ -223,9 +223,9 @@
 			);
 			dependencies = (
 			);
-			name = JFWTimelineDemo;
-			productName = JFWTimelineDemo;
-			productReference = FCE2C24C25CF50AD155D6F59 /* JFWTimelineDemo.app */;
+			name = JFWTimelineViewDemo;
+			productName = JFWTimelineViewDemo;
+			productReference = FCE2C24C25CF50AD155D6F59 /* JFWTimelineViewDemo.app */;
 			productType = "com.apple.product-type.application";
 		};
 		8B875D3D14C72D9865148619 /* JFWTimelineViewTests */ = {
@@ -272,7 +272,7 @@
 			projectDirPath = "";
 			projectRoot = "";
 			targets = (
-				27028A651449AF123F668895 /* JFWTimelineDemo */,
+				27028A651449AF123F668895 /* JFWTimelineViewDemo */,
 				8B875D3D14C72D9865148619 /* JFWTimelineViewTests */,
 			);
 		};
@@ -419,16 +419,15 @@
 				ENABLE_USER_SCRIPT_SANDBOXING = NO;
 				GENERATE_INFOPLIST_FILE = YES;
 				HEADER_SEARCH_PATHS = (
-					"$(SRCROOT)/Sources/JFWTimelineView/include",
-					"$(SRCROOT)/Sources/JFWTimelineView",
-					"$(SRCROOT)/Examples/JFWTimelineDemo",
+					"$(SRCROOT)/JFWTimelineView",
+					"$(SRCROOT)/JFWTimelineViewDemo",
 				);
-				INFOPLIST_KEY_CFBundleDisplayName = JFWTimelineDemo;
+				INFOPLIST_KEY_CFBundleDisplayName = JFWTimelineViewDemo;
 				INFOPLIST_KEY_NSPrincipalClass = NSApplication;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../Frameworks";
 				MACOSX_DEPLOYMENT_TARGET = 12.0;
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = me.weinert.JFWTimelineDemo;
+				PRODUCT_BUNDLE_IDENTIFIER = me.weinert.JFWTimelineViewDemo;
 				SDKROOT = macosx;
 			};
 			name = Debug;
@@ -447,16 +446,15 @@
 				ENABLE_USER_SCRIPT_SANDBOXING = NO;
 				GENERATE_INFOPLIST_FILE = YES;
 				HEADER_SEARCH_PATHS = (
-					"$(SRCROOT)/Sources/JFWTimelineView/include",
-					"$(SRCROOT)/Sources/JFWTimelineView",
-					"$(SRCROOT)/Examples/JFWTimelineDemo",
+					"$(SRCROOT)/JFWTimelineView",
+					"$(SRCROOT)/JFWTimelineViewDemo",
 				);
-				INFOPLIST_KEY_CFBundleDisplayName = JFWTimelineDemo;
+				INFOPLIST_KEY_CFBundleDisplayName = JFWTimelineViewDemo;
 				INFOPLIST_KEY_NSPrincipalClass = NSApplication;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../Frameworks";
 				MACOSX_DEPLOYMENT_TARGET = 12.0;
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = me.weinert.JFWTimelineDemo;
+				PRODUCT_BUNDLE_IDENTIFIER = me.weinert.JFWTimelineViewDemo;
 				SDKROOT = macosx;
 			};
 			name = Release;
@@ -468,9 +466,8 @@
 				CODE_SIGN_IDENTITY = "-";
 				GENERATE_INFOPLIST_FILE = YES;
 				HEADER_SEARCH_PATHS = (
-					"$(SRCROOT)/Sources/JFWTimelineView/include",
-					"$(SRCROOT)/Sources/JFWTimelineView",
-					"$(SRCROOT)/Tests/JFWTimelineViewTests",
+					"$(SRCROOT)/JFWTimelineView",
+					"$(SRCROOT)/JFWTimelineViewTests",
 				);
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @loader_path/../Frameworks";
 				MACOSX_DEPLOYMENT_TARGET = 12.0;
@@ -540,9 +537,8 @@
 				CODE_SIGN_IDENTITY = "-";
 				GENERATE_INFOPLIST_FILE = YES;
 				HEADER_SEARCH_PATHS = (
-					"$(SRCROOT)/Sources/JFWTimelineView/include",
-					"$(SRCROOT)/Sources/JFWTimelineView",
-					"$(SRCROOT)/Tests/JFWTimelineViewTests",
+					"$(SRCROOT)/JFWTimelineView",
+					"$(SRCROOT)/JFWTimelineViewTests",
 				);
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @loader_path/../Frameworks";
 				MACOSX_DEPLOYMENT_TARGET = 12.0;
@@ -555,7 +551,7 @@
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
-		694D1363016D9D1B41F5633F /* Build configuration list for PBXNativeTarget "JFWTimelineDemo" */ = {
+		694D1363016D9D1B41F5633F /* Build configuration list for PBXNativeTarget "JFWTimelineViewDemo" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
 				7735F6D3FED2E7BE17EAF226 /* Release */,

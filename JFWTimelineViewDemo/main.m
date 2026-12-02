@@ -1,6 +1,6 @@
 //
 //  main.m
-//  JFWTimelineDemo
+//  JFWTimelineViewDemo
 //
 
 #import <Cocoa/Cocoa.h>

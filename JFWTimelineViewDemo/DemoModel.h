@@ -1,6 +1,6 @@
 //
 //  DemoModel.h
-//  JFWTimelineDemo
+//  JFWTimelineViewDemo
 //
 //  A tiny in-memory "project": tracks containing regions. Regions inside a track are kept
 //  sorted by start time, so the region index is meaningful to the timeline.

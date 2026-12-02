@@ -1,6 +1,6 @@
 //
 //  AppDelegate.h
-//  JFWTimelineDemo
+//  JFWTimelineViewDemo
 //
 
 #import <Cocoa/Cocoa.h>
