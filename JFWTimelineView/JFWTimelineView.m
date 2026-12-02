@@ -77,8 +77,6 @@ typedef NS_ENUM(NSInteger, JFWDragMode) {
 @property (nonatomic, assign) NSInteger band;
 /// Overlay layers, above the item layers: the end marker's line and dimmed area.
 @property (nonatomic, readonly) CALayer *endLine, *endShade;
-/// The rubber band of a drag selection (each band's content shows the part of the rectangle inside it).
-@property (nonatomic, readonly) CALayer *marqueeLayer;
 /// The lane of the track being dragged to a new place (see -[JFWTimelineView reorderDragged:]): a translucent row
 /// that follows the pointer above the other items, below the lifted track's own items.
 @property (nonatomic, readonly) CALayer *liftLayer;
@@ -121,13 +119,6 @@ typedef NS_ENUM(NSInteger, JFWDragMode) {
         _liftLayer.zPosition = 0.1;   // above the other items (0), below the lifted ones (0.2) and the overlays
         _liftLayer.hidden = YES;
         [self.layer addSublayer:_liftLayer];
-        _marqueeLayer = [CALayer layer];
-        _marqueeLayer.backgroundColor = [NSColor.controlAccentColor colorWithAlphaComponent:0.15].CGColor;
-        _marqueeLayer.borderColor = [NSColor.controlAccentColor colorWithAlphaComponent:0.9].CGColor;
-        _marqueeLayer.borderWidth = 1;
-        _marqueeLayer.zPosition = 2;   // above the playhead
-        _marqueeLayer.hidden = YES;
-        [self.layer addSublayer:_marqueeLayer];
         [self.layer addSublayer:_endShade];
         [self.layer addSublayer:_endLine];
     }
@@ -221,6 +212,7 @@ typedef NS_ENUM(NSInteger, JFWDragMode) {
     JFWTimelineContentView *_dragContent;   // the band content the current drag started in
     JFWTimelineHeaderView *_header;
     CALayer *_playheadLayer;   // the playhead line over the whole track area
+    CALayer *_marqueeLayer;    // the rubber band, above the playhead
     JFWTimelineHeaderColumnView *_headerColumn;   // track headers: column, synchronised scroll view, document
     NSScrollView *_headerScroll;
     JFWTimelineHeaderDocView *_headerDoc;
@@ -341,6 +333,15 @@ static const CGFloat kScrubSnapPixels = 8;   // how close (in points) the scrub 
     _playheadLayer.zPosition = 100;   // above every subview's layer
     _playheadLayer.hidden = YES;
     [self.layer addSublayer:_playheadLayer];
+
+    // The rubber band of a drag selection: one layer over the track area, above the playhead.
+    _marqueeLayer = [CALayer layer];
+    _marqueeLayer.backgroundColor = [NSColor.controlAccentColor colorWithAlphaComponent:0.15].CGColor;
+    _marqueeLayer.borderColor = [NSColor.controlAccentColor colorWithAlphaComponent:0.9].CGColor;
+    _marqueeLayer.borderWidth = 1;
+    _marqueeLayer.zPosition = 101;   // above the playhead (100)
+    _marqueeLayer.hidden = YES;
+    [self.layer addSublayer:_marqueeLayer];
 
     _content = [[JFWTimelineContentView alloc] initWithFrame:NSMakeRect(0, 0, 100, 100)];
     _content.owner = self;
@@ -2006,11 +2007,15 @@ static BOOL JFWLayerYRunsDown(NSView *view) {
 }
 
 - (void)showMarqueeRect:(NSRect)rect {   // NSZeroRect hides it
+    // `rect` is in the coordinates of the content view the drag started in; the layer is in this view's, clipped to the
+    // track area (the bands are not distinguished: it is one rectangle over the floating, scrolling and sinking tracks).
+    const NSRect r = NSIsEmptyRect(rect) ? NSZeroRect : NSIntersectionRect([self convertRect:rect fromView:_dragContent], _scrollView.frame);
     [CATransaction begin];
     [CATransaction setDisableActions:YES];
-    for (JFWTimelineContentView *c in [self bandContents]) {
-        c.marqueeLayer.hidden = NSIsEmptyRect(rect);
-        if (!NSIsEmptyRect(rect)) c.marqueeLayer.frame = NSRectToCGRect([c convertRect:rect fromView:_dragContent]);
+    _marqueeLayer.hidden = NSIsEmptyRect(r);
+    if (!NSIsEmptyRect(r)) {
+        const CGFloat top = JFWLayerYRunsDown(self) ? r.origin.y : self.bounds.size.height - NSMaxY(r);
+        _marqueeLayer.frame = CGRectMake(r.origin.x, top, r.size.width, r.size.height);
     }
     [CATransaction commit];
 }
