@@ -43,11 +43,30 @@
 
 - (double)offsetX { return _timeline.scrollView.contentView.bounds.origin.x; }
 
-/// What the scroll wheel or a trackpad does: moves the clip view without the timeline's involvement.
-- (void)userScrollsToX:(double)x y:(double)y {
+/// A scroll wheel event as the trackpad sends it: direct (fingers down) or its inertia (a momentum phase).
+- (NSEvent *)scrollEventWithMomentum:(BOOL)momentum {
+    CGEventRef cg = CGEventCreateScrollWheelEvent(NULL, kCGScrollEventUnitPixel, 2, 0, -20);
+    CGEventSetIntegerValueField(cg, kCGScrollWheelEventScrollPhase, momentum ? 0 : kCGScrollPhaseChanged);
+    CGEventSetIntegerValueField(cg, kCGScrollWheelEventMomentumPhase, momentum ? kCGMomentumScrollPhaseContinue : 0);
+    CGEventSetIntegerValueField(cg, kCGScrollWheelEventIsContinuous, 1);
+    NSEvent *e = [NSEvent eventWithCGEvent:cg];
+    CFRelease(cg);
+    return e;
+}
+
+/// What the user's scroll does while fingers are down (`inertia` NO) or the momentum goes on (YES): the scroll view
+/// moves the clip view inside the event.
+- (void)scrollsToX:(double)x y:(double)y inertia:(BOOL)inertia {
     NSClipView *clip = _timeline.scrollView.contentView;
-    [clip scrollToPoint:NSMakePoint(x, y)];
-    [_timeline.scrollView reflectScrolledClipView:clip];
+    [_timeline handleScrollWheelEvent:[self scrollEventWithMomentum:inertia] passingOn:^{
+        [clip scrollToPoint:NSMakePoint(x, y)];
+        [self->_timeline.scrollView reflectScrolledClipView:clip];
+    }];
+}
+
+/// The user scrolls directly.
+- (void)userScrollsToX:(double)x y:(double)y {
+    [self scrollsToX:x y:y inertia:NO];
 }
 
 /// Moves the playhead far enough right to leave the viewport, as playback eventually does. Returns whether it scrolled.
@@ -173,5 +192,23 @@
     _timeline.playing = NO;
     CHECK(_kvoCount >= 1 && _timeline.following, "and so is the end of playback restoring it");
     [_timeline removeObserver:self forKeyPath:@"following"];
+}
+
+- (void)testInertiaDoesNotStopFollowing {
+    _timeline.followsPlayhead = YES;
+    _timeline.playing = YES;
+    [self scrollsToX:100 y:0 inertia:YES];   // momentum of an earlier gesture
+    CHECK(_timeline.following, "inertia does not stop following");
+    [self userScrollsToX:150 y:0];           // a finger on the trackpad again
+    CHECK(!_timeline.following, "a direct event does");
+}
+
+- (void)testScrollingNotCausedByAnEventDoesNotStopFollowing {
+    _timeline.followsPlayhead = YES;
+    _timeline.playing = YES;
+    NSClipView *clip = _timeline.scrollView.contentView;
+    [clip scrollToPoint:NSMakePoint(100, 0)];   // like the springing back of the rubber band: no event
+    [_timeline.scrollView reflectScrolledClipView:clip];
+    CHECK(_timeline.following, "no event, no user: following goes on");
 }
 @end
