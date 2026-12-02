@@ -43,9 +43,10 @@
 
 - (double)offsetX { return _timeline.scrollView.contentView.bounds.origin.x; }
 
-/// A scroll wheel event as the trackpad sends it: direct (fingers down) or its inertia (a momentum phase).
-- (NSEvent *)scrollEventWithMomentum:(BOOL)momentum {
-    CGEventRef cg = CGEventCreateScrollWheelEvent(NULL, kCGScrollEventUnitPixel, 2, 0, -20);
+/// A scroll wheel event as the trackpad sends it: direct (fingers down) or its inertia (a momentum phase), moving
+/// sideways and/or vertically.
+- (NSEvent *)scrollEventWithMomentum:(BOOL)momentum sideways:(BOOL)sideways vertically:(BOOL)vertically {
+    CGEventRef cg = CGEventCreateScrollWheelEvent(NULL, kCGScrollEventUnitPixel, 2, vertically ? -20 : 0, sideways ? -20 : 0);
     CGEventSetIntegerValueField(cg, kCGScrollWheelEventScrollPhase, momentum ? 0 : kCGScrollPhaseChanged);
     CGEventSetIntegerValueField(cg, kCGScrollWheelEventMomentumPhase, momentum ? kCGMomentumScrollPhaseContinue : 0);
     CGEventSetIntegerValueField(cg, kCGScrollWheelEventIsContinuous, 1);
@@ -55,10 +56,11 @@
 }
 
 /// What the user's scroll does while fingers are down (`inertia` NO) or the momentum goes on (YES): the scroll view
-/// moves the clip view inside the event.
+/// moves the clip view. The event is sideways if x changes, vertical if y does.
 - (void)scrollsToX:(double)x y:(double)y inertia:(BOOL)inertia {
     NSClipView *clip = _timeline.scrollView.contentView;
-    [_timeline handleScrollWheelEvent:[self scrollEventWithMomentum:inertia] passingOn:^{
+    const BOOL sideways = x != clip.bounds.origin.x, vertically = y != clip.bounds.origin.y;
+    [_timeline handleScrollWheelEvent:[self scrollEventWithMomentum:inertia sideways:sideways vertically:vertically] passingOn:^{
         [clip scrollToPoint:NSMakePoint(x, y)];
         [self->_timeline.scrollView reflectScrolledClipView:clip];
     }];
@@ -210,5 +212,23 @@
     [clip scrollToPoint:NSMakePoint(100, 0)];   // like the springing back of the rubber band: no event
     [_timeline.scrollView reflectScrolledClipView:clip];
     CHECK(_timeline.following, "no event, no user: following goes on");
+}
+
+/// Scroll views may move the content later than the event that asked for it (responsive scrolling): the event is what
+/// stops following, wherever the scrolling happens.
+- (void)testTheEventStopsFollowingEvenIfTheContentMovesLater {
+    _timeline.followsPlayhead = YES;
+    _timeline.playing = YES;
+    [_timeline handleScrollWheelEvent:[self scrollEventWithMomentum:NO sideways:YES vertically:NO] passingOn:^{ /* the scroll view moves the content later */ }];
+    CHECK(!_timeline.following, "stopped by the event itself");
+}
+
+- (void)testAVerticalDirectEventDoesNotStopFollowing {
+    _timeline.followsPlayhead = YES;
+    _timeline.playing = YES;
+    [_timeline handleScrollWheelEvent:[self scrollEventWithMomentum:NO sideways:NO vertically:YES] passingOn:^{}];
+    CHECK(_timeline.following, "vertical scrolling leaves following alone");
+    [_timeline handleScrollWheelEvent:[self scrollEventWithMomentum:NO sideways:YES vertically:YES] passingOn:^{}];   // equal parts: mainly sideways counts
+    CHECK(!_timeline.following, "a diagonal swipe that is as much sideways as vertical does");
 }
 @end
