@@ -105,6 +105,8 @@ static const CGFloat kMarkerLaneHeight = 24;
     [edit addItemWithTitle:@"Select All" action:@selector(selectAll:) keyEquivalent:@"a"];
     NSMenuItem *del = [edit addItemWithTitle:@"Delete" action:@selector(delete:) keyEquivalent:@"\b"];
     del.keyEquivalentModifierMask = 0;
+    NSMenuItem *lock = [edit addItemWithTitle:@"Lock / Unlock" action:@selector(toggleLock:) keyEquivalent:@"l"];
+    lock.target = self;
     editItem.submenu = edit;
     [main addItem:editItem];
 
@@ -341,6 +343,22 @@ static const CGFloat kMarkerLaneHeight = 24;
 // first scrolling track is the example of one whose regions may not be resized.
 - (BOOL)timelineView:(JFWTimelineView *)tv canResizeItemAtIndexPath:(NSIndexPath *)p {
     return p.track != [self firstScrollingTrack];
+}
+
+// Locking: a convenience for "may not move, may not resize", with a lock icon and a darker look. Toggled with the
+// Edit menu (Command-L) for the selected regions; the timeline re-reads the item's state when it is reloaded.
+- (BOOL)timelineView:(JFWTimelineView *)tv isItemLockedAtIndexPath:(NSIndexPath *)p {
+    return _model.tracks[p.track].regions[p.item].locked;
+}
+
+- (void)toggleLock:(id)sender {
+    NSSet<NSIndexPath *> *selected = _timeline.selectedItemIndexPaths;
+    BOOL allLocked = selected.count > 0;
+    for (NSIndexPath *p in selected) allLocked = allLocked && _model.tracks[p.track].regions[p.item].locked;
+    for (NSIndexPath *p in selected) {
+        _model.tracks[p.track].regions[p.item].locked = !allLocked;
+        [_timeline reloadItemAtIndexPath:p];
+    }
 }
 
 // Moving is per region too: the second region of the first scrolling track stays where it is.

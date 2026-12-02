@@ -96,6 +96,7 @@
     intro.seed = seed++;
     [master.regions addObject:intro];
     [m.tracks addObject:master];
+    if (m.tracks.count > 3 && m.tracks[3].regions.count > 0) m.tracks[3].regions[0].locked = YES;   // one locked region, to show the look
     return m;
 }
 

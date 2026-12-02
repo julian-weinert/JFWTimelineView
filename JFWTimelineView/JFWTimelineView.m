@@ -1255,6 +1255,7 @@ static const NSUInteger kMinimumPoolSize = 48;
         v.indexPath = p;
         [self setFixedTrack:!v.allowsTrackChange forPath:p];
         v.selected = [_selection containsObject:p];
+        v.locked = [self itemLockedAtPath:p];
         JFWTimelineContentView *content = [self contentViewForBand:_tracks[p.track]->band];
         if (v.superview != content) [self insertItemView:v inContent:content];
         _visibleViews[p] = v;
@@ -1818,15 +1819,20 @@ static const CGFloat kHeaderEdgeGrabWidth = 4;   // right edge of the column: dr
 /// -timelineView:canResizeItemAtIndexPath:.
 - (BOOL)canResizeItemView:(JFWTimelineItemView *)v {
     id<JFWTimelineViewDataSource> ds = _dataSource;
-    return v.isResizable && v.indexPath && [self canMoveInTime]
+    return v.isResizable && v.indexPath && [self canMoveInTime] && ![self itemLockedAtPath:v.indexPath]
         && [ds respondsToSelector:@selector(timelineView:canResizeItemAtIndexPath:)]
         && [ds timelineView:self canResizeItemAtIndexPath:v.indexPath];
 }
-/// Whether the user may move this item at all (in time, or to another track): editing is implemented and the data
-/// source does not forbid it (-timelineView:canMoveItemAtIndexPath:, YES if not implemented).
+/// Whether the data source says this item is locked (not implemented: no item is).
+- (BOOL)itemLockedAtPath:(NSIndexPath *)path {
+    id<JFWTimelineViewDataSource> ds = _dataSource;
+    return [ds respondsToSelector:@selector(timelineView:isItemLockedAtIndexPath:)] && [ds timelineView:self isItemLockedAtIndexPath:path];
+}
+/// Whether the user may move this item at all (in time, or to another track): editing is implemented, the item is
+/// not locked and the data source does not forbid it (-timelineView:canMoveItemAtIndexPath:, YES if not implemented).
 - (BOOL)canMoveItemAtPath:(NSIndexPath *)path {
     id<JFWTimelineViewDataSource> ds = _dataSource;
-    if (![self canMoveInTime]) return NO;
+    if (![self canMoveInTime] || [self itemLockedAtPath:path]) return NO;
     return ![ds respondsToSelector:@selector(timelineView:canMoveItemAtIndexPath:)] || [ds timelineView:self canMoveItemAtIndexPath:path];
 }
 - (BOOL)canMoveAcrossTracks {

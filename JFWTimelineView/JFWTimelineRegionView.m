@@ -5,6 +5,8 @@
 
 #import "JFWTimelineRegionView.h"
 
+static const CGFloat kLockIconWidth = 8;
+
 @implementation JFWTimelineRegionView
 
 - (instancetype)initWithFrame:(NSRect)frameRect {
@@ -91,11 +93,19 @@
                            NSForegroundColorAttributeName: [NSColor colorWithWhite:0.06 alpha:0.9],
                            NSParagraphStyleAttributeName: ps };
             });
-            NSRect textRect = NSMakeRect(5, strip.origin.y + 1, strip.size.width - 8, th - 2);
+            const CGFloat indent = (self.locked && strip.size.width > 18 + kLockIconWidth + 4) ? kLockIconWidth + 4 : 0;   // the lock icon sits left of the title
+            NSRect textRect = NSMakeRect(5 + indent, strip.origin.y + 1, strip.size.width - 8 - indent, th - 2);
             [self.title drawInRect:textRect withAttributes:attrs];
         }
     }
+    if (self.locked) {   // the whole region a little darker
+        [[NSColor colorWithWhite:0 alpha:0.22] setFill];
+        NSRectFillUsingOperation(itemRect, NSCompositingOperationSourceOver);
+    }
     [NSGraphicsContext restoreGraphicsState];
+    if (self.locked && th > 0 && itemRect.size.width > 18 + kLockIconWidth + 4) {
+        [self drawLockIconInRect:NSMakeRect(5, itemRect.origin.y, kLockIconWidth, th)];
+    }
 
     // Outline
     if (self.selected) {
@@ -106,6 +116,23 @@
         shape.lineWidth = 1;
     }
     [shape stroke];
+}
+
+/// A small padlock (body and shackle), centred vertically in `rect`, in the title's colour.
+- (void)drawLockIconInRect:(NSRect)rect {
+    const CGFloat bodyW = 8, bodyH = 6, shackleR = 2.4;
+    const CGFloat x = NSMinX(rect) + (rect.size.width - bodyW) / 2;
+    const CGFloat bodyTop = NSMidY(rect) - 0.5;   // the view is flipped: y grows downwards
+    const CGFloat cx = x + bodyW / 2;
+    [[NSColor colorWithWhite:0.06 alpha:0.9] set];
+    NSBezierPath *shackle = [NSBezierPath bezierPath];
+    shackle.lineWidth = 1.4;
+    [shackle moveToPoint:NSMakePoint(cx - shackleR, bodyTop)];
+    [shackle lineToPoint:NSMakePoint(cx - shackleR, bodyTop - 1.2)];
+    [shackle appendBezierPathWithArcWithCenter:NSMakePoint(cx, bodyTop - 1.2) radius:shackleR startAngle:180 endAngle:360 clockwise:NO];   // over the top
+    [shackle lineToPoint:NSMakePoint(cx + shackleR, bodyTop)];
+    [shackle stroke];
+    [[NSBezierPath bezierPathWithRoundedRect:NSMakeRect(x, bodyTop, bodyW, bodyH) xRadius:1.2 yRadius:1.2] fill];
 }
 
 - (void)drawContentInRect:(NSRect)contentRect dirtyRect:(NSRect)dirtyRect {

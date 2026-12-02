@@ -170,6 +170,22 @@ NS_ASSUME_NONNULL_BEGIN
                              timeRange:(JFWTimeRange)timeRange;
 
 /**
+ * @brief Whether an item is locked: it can be selected, but not moved or resized.
+ *
+ * A convenience for the two permissions below: a locked item answers NO to `-timelineView:canMoveItemAtIndexPath:`
+ * and `-timelineView:canResizeItemAtIndexPath:` whatever those say, and its view's `locked` is set so that it can
+ * show it (`JFWTimelineRegionView` draws a lock icon and darkens itself). Selecting, and deleting through the
+ * delegate, are not affected. The state is read when the item's view is created and on
+ * `-reloadItemAtIndexPath:` and `-reloadData`; after changing it in the model, reload the item. Not implemented
+ * means no item is locked.
+ *
+ * @param timelineView The timeline view asking.
+ * @param indexPath The item.
+ * @return YES if the item is locked.
+ */
+- (BOOL)timelineView:(JFWTimelineView *)timelineView isItemLockedAtIndexPath:(NSIndexPath *)indexPath;
+
+/**
  * @brief Whether the user may move an item: in time, and to another track.
  *
  * Asked for every item of a drag. If this returns NO the item cannot be dragged. Selected items that may not move
