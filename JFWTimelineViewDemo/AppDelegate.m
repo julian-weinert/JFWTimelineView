@@ -411,6 +411,17 @@ static const CGFloat kMarkerLaneHeight = 24;
     return [self applyRange:range toRegionAt:p inTrack:track];
 }
 
+// Option-drag duplicates a region: a copy is inserted, the original stays.
+- (NSIndexPath *)timelineView:(JFWTimelineView *)tv duplicateItemAtIndexPath:(NSIndexPath *)p toTrack:(NSInteger)track timeRange:(JFWTimeRange)range {
+    DemoRegion *original = _model.tracks[p.track].regions[p.item];
+    DemoRegion *copy = [[DemoRegion alloc] init];
+    copy.name = [original.name stringByAppendingString:@" copy"];
+    copy.seed = original.seed;
+    copy.range = range;
+    NSInteger idx = [_model.tracks[track] insertRegion:copy];
+    return [NSIndexPath indexPathForItem:idx inTrack:track];
+}
+
 /// Remove from the source track, update, re-insert sorted into the target track.
 - (NSIndexPath *)applyRange:(JFWTimeRange)range toRegionAt:(NSIndexPath *)p inTrack:(NSInteger)target {
     DemoTrack *src = _model.tracks[p.track];

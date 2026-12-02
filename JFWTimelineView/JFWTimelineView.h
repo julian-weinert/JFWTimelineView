@@ -180,7 +180,8 @@ NS_ASSUME_NONNULL_BEGIN
  * Asked on every dragging update (enter and move), modelled on `NSTableView`'s `validateDrop`. The timeline proposes
  * the track under the pointer (on a floating or sinking strip, a track of that band; below the last row, the
  * nearest one) and the time under it, snapped like item edits (to the grid, the playhead and the edges of items;
- * Option disables it, as does `snapsToGrid` being off). The client may retarget both through the pointers. The
+ * Command disables it, as does `snapsToGrid` being off; Option is the copy modifier of drags). The client may retarget
+ * both through the pointers. The
  * returned operation drives the cursor; `NSDragOperationNone` shows the no-drop cursor and hides the drop
  * indicator, which otherwise shows the (retargeted) track and time. The pasteboard is `info.draggingPasteboard`; the
  * library defines no pasteboard type, the client reads whatever it registered for.
@@ -314,6 +315,30 @@ NS_ASSUME_NONNULL_BEGIN
  * @return YES if the item may be resized.
  */
 - (BOOL)timelineView:(JFWTimelineView *)timelineView canResizeItemAtIndexPath:(NSIndexPath *)indexPath;
+
+/**
+ * @brief The user Option-dragged items: duplicate them.
+ *
+ * Duplicating items by Option-dragging is off unless this is implemented. The drag works like a move: the dragged
+ * items follow the pointer (and snap), slightly transparent, while the originals stay where they are, as they look,
+ * and the pointer shows the copy cursor. When the user releases with Option held, this is called once for every dragged item whose track
+ * or time changed, instead of the move and resize methods; the originals are not touched. Releasing without Option
+ * is an ordinary move. Items that may not be moved (see `-timelineView:canMoveItemAtIndexPath:`, `locked`) cannot be
+ * duplicated by dragging either.
+ *
+ * Like every change the client owns the logic: insert a copy into your model and return its index path, or return nil
+ * to refuse. The timeline then selects the copies and calls `-reloadData`.
+ *
+ * Because Option duplicates, it no longer disables snapping while moving items (it still does for resizing, scrubbing
+ * and the end marker): hold Command to move without snapping.
+ *
+ * @param timelineView The timeline view reporting.
+ * @param indexPath The item that was duplicated.
+ * @param track The track the copy goes to.
+ * @param timeRange The time range of the copy.
+ * @return The index path of the new item, or nil if no copy was made.
+ */
+- (nullable NSIndexPath *)timelineView:(JFWTimelineView *)timelineView duplicateItemAtIndexPath:(NSIndexPath *)indexPath toTrack:(NSInteger)track timeRange:(JFWTimeRange)timeRange;
 
 /**
  * @brief Whether an item may be dragged to a track. Moving it in time is unaffected.
@@ -595,7 +620,8 @@ didRequestDeleteItemsAtIndexPaths:(NSArray<NSIndexPath *> *)indexPaths;
  *
  * Snaps item edits (move and resize) to the playhead and to the edges of other items, falling back to the
  * ruler grid, and snaps the scrubbed playhead to nearby item edges. The items being dragged do not snap to
- * each other. Holding Option temporarily disables snapping.
+ * each other. Holding Option, or Command, temporarily disables snapping; while moving items with Option-drag
+ * duplication available (`-timelineView:duplicateItemAtIndexPath:toTrack:timeRange:`) only Command does.
  */
 @property (nonatomic, assign) BOOL snapsToGrid;
 
