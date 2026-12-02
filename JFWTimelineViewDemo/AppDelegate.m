@@ -391,7 +391,7 @@ static const CGFloat kMarkerLaneHeight = 24;
 - (BOOL)timelineView:(JFWTimelineView *)tv trackSinks:(NSInteger)track { return _model.tracks[track].sinks; }
 
 // Reordering: drag a track header. The model owns the order; the pinned Markers and Master tracks stay in their strips.
-- (BOOL)timelineView:(JFWTimelineView *)tv canMoveTrack:(NSInteger)track { return YES; }
+- (BOOL)timelineView:(JFWTimelineView *)tv canMoveTrack:(NSInteger)track { return track > 1; }
 
 - (BOOL)timelineView:(JFWTimelineView *)tv moveTrack:(NSInteger)track toIndex:(NSInteger)index {
     DemoTrack *moved = _model.tracks[track];

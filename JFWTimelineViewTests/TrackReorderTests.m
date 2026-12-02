@@ -11,6 +11,8 @@
 @interface ReorderDataSource : NSObject <JFWTimelineViewDataSource, JFWTimelineViewDelegate>
 @property NSMutableArray<NSString *> *names;    // the model's track order; "F…" tracks float, "S…" tracks sink
 @property BOOL canMove;
+@property (copy) NSSet<NSString *> *immovable;   // tracks (by name) for which canMoveTrack: says NO
+@property (copy) NSDictionary<NSString *, NSNumber *> *heights;   // by track name; 50 by default
 @property BOOL accept;                          // moveTrack:toIndex: returns this (and moves only if YES)
 @property NSMutableArray<NSArray<NSNumber *> *> *calls;
 @property int selectionNotifications;
@@ -27,10 +29,10 @@
     h.title = _names[t];
     return h;
 }
-- (CGFloat)timelineView:(JFWTimelineView *)tv heightOfTrack:(NSInteger)t { return 50; }
+- (CGFloat)timelineView:(JFWTimelineView *)tv heightOfTrack:(NSInteger)t { return _heights[_names[t]] ? _heights[_names[t]].doubleValue : 50; }
 - (BOOL)timelineView:(JFWTimelineView *)tv trackFloats:(NSInteger)t { return [_names[t] hasPrefix:@"F"]; }
 - (BOOL)timelineView:(JFWTimelineView *)tv trackSinks:(NSInteger)t { return [_names[t] hasPrefix:@"S"]; }
-- (BOOL)timelineView:(JFWTimelineView *)tv canMoveTrack:(NSInteger)t { return _canMove; }
+- (BOOL)timelineView:(JFWTimelineView *)tv canMoveTrack:(NSInteger)t { return _canMove && ![_immovable containsObject:_names[t]]; }
 - (BOOL)timelineView:(JFWTimelineView *)tv moveTrack:(NSInteger)t toIndex:(NSInteger)index {
     [_calls addObject:@[ @(t), @(index) ]];
     if (!_accept) return NO;
@@ -244,5 +246,120 @@
         [doc mouseUp:JFWMouseEvent(NSEventTypeLeftMouseUp, b, _window, 0)];
         CHECK(_ds.calls.count == 0, "without %@ nothing is asked", hidden);
     }
+}
+
+/// The first scrolling track below a floating one: a lower track can be dropped above it, and while another
+/// track is dragged it stays where it is.
+- (void)testALowerTrackCanBeDroppedAboveTheFirstScrollingTrack {
+    [self setUpNames:@[ @"F1", @"A", @"B", @"C" ]];     // F1 floats; A, B, C scroll
+    NSView *doc = [self headerDocForBand:1];
+    NSPoint a = [doc convertPoint:NSMakePoint(40, 75) toView:nil], b = [doc convertPoint:NSMakePoint(40, 20) toView:nil];   // B (y 50..100) up into A's row
+    [doc mouseDown:JFWMouseEvent(NSEventTypeLeftMouseDown, a, _window, 0)];
+    [doc mouseDragged:JFWMouseEvent(NSEventTypeLeftMouseDragged, b, _window, 0)];
+    NSMutableDictionary<NSNumber *, JFWTimelineTrackHeaderView *> *header = [NSMutableDictionary dictionary];
+    for (JFWTimelineTrackHeaderView *h in doc.subviews) if ([h isKindOfClass:[JFWTimelineTrackHeaderView class]]) header[@(h.track)] = h;
+    CHECK(header[@1].frame.origin.y == 50, "A makes room: it moves down to 50, at %.0f", header[@1].frame.origin.y);
+    [doc mouseUp:JFWMouseEvent(NSEventTypeLeftMouseUp, b, _window, 0)];
+    CHECK([_ds.calls isEqual:@[ [self call:2 :1] ]], "B goes to index 1, above A, got %@", _ds.calls);
+}
+
+- (void)testTheFirstScrollingTrackStaysPutWhileALowerOneIsDraggedBelowIt {
+    [self setUpNames:@[ @"F1", @"A", @"B", @"C" ]];
+    NSView *doc = [self headerDocForBand:1];
+    NSPoint a = [doc convertPoint:NSMakePoint(40, 125) toView:nil], b = [doc convertPoint:NSMakePoint(40, 110) toView:nil];   // C a little up
+    [doc mouseDown:JFWMouseEvent(NSEventTypeLeftMouseDown, a, _window, 0)];
+    [doc mouseDragged:JFWMouseEvent(NSEventTypeLeftMouseDragged, b, _window, 0)];
+    NSMutableDictionary<NSNumber *, JFWTimelineTrackHeaderView *> *header = [NSMutableDictionary dictionary];
+    for (JFWTimelineTrackHeaderView *h in doc.subviews) if ([h isKindOfClass:[JFWTimelineTrackHeaderView class]]) header[@(h.track)] = h;
+    CHECK(header[@1].frame.origin.y == 0 && header[@2].frame.origin.y == 50, "A and B stay: %.0f %.0f", header[@1].frame.origin.y, header[@2].frame.origin.y);
+    NSView *item = [_timeline viewForItemAtIndexPath:[self path:1]];
+    CHECK(fabs(item.frame.origin.y - 2) < 0.5, "and A's item with it: y %.1f", item.frame.origin.y);
+    [doc mouseUp:JFWMouseEvent(NSEventTypeLeftMouseUp, b, _window, 0)];
+}
+
+/// The band's first and last track can always be passed: the lifted header stops at the band's ends, so it is
+/// its leading edge, not its middle, that has to cross a neighbour. Taller tracks used to get stuck below a
+/// shorter first track.
+- (void)testATallerTrackCanBeDroppedAboveAShorterFirstTrack {
+    [self setUpNames:@[ @"F", @"T1", @"T2", @"T3", @"S" ]];
+    _ds.heights = @{ @"F": @24, @"T1": @76, @"T2": @140, @"T3": @76, @"S": @40 };
+    [_timeline reloadData];
+    [self dragBand:1 from:76 + 70 to:5];       // T2 up to the top of the scrolling area
+    CHECK([_ds.calls isEqual:@[ [self call:2 :1] ]], "T2 goes above T1: index 1, got %@", _ds.calls);
+}
+
+- (void)testATallerTrackCanBeDroppedBelowAShorterLastTrack {
+    [self setUpNames:@[ @"F", @"T1", @"T2", @"T3", @"S" ]];
+    _ds.heights = @{ @"F": @24, @"T1": @140, @"T2": @76, @"T3": @76, @"S": @40 };
+    [_timeline reloadData];
+    [self dragBand:1 from:70 to:900];          // T1 down past the end
+    CHECK([_ds.calls isEqual:@[ [self call:1 :3] ]], "T1 goes below T3: index 3, got %@", _ds.calls);
+}
+
+/// Only the tracks the lifted one has really passed move; the first track below a floating lane stays put until
+/// then, whatever the heights.
+- (void)testNothingMovesUntilTheLiftedEdgeCrossesAMiddle {
+    [self setUpNames:@[ @"F", @"T1", @"T2", @"T3", @"S" ]];
+    _ds.heights = @{ @"F": @24, @"T1": @76, @"T2": @76, @"T3": @76, @"S": @40 };
+    [_timeline reloadData];
+    NSView *doc = [self headerDocForBand:1];
+    NSPoint a = [doc convertPoint:NSMakePoint(40, 114) toView:nil];            // T2, pressed at its middle
+    [doc mouseDown:JFWMouseEvent(NSEventTypeLeftMouseDown, a, _window, 0)];
+    void (^dragTo)(double) = ^(double y) {
+        [doc mouseDragged:JFWMouseEvent(NSEventTypeLeftMouseDragged, [doc convertPoint:NSMakePoint(40, y) toView:nil], self->_window, 0)];
+    };
+    NSMutableDictionary<NSNumber *, JFWTimelineTrackHeaderView *> *header = [NSMutableDictionary dictionary];
+    for (JFWTimelineTrackHeaderView *h in doc.subviews) if ([h isKindOfClass:[JFWTimelineTrackHeaderView class]]) header[@(h.track)] = h;
+    dragTo(114 - 30);   // up by 30: T2's top (46) is below T1's middle (38)
+    CHECK(header[@1].frame.origin.y == 0 && header[@3].frame.origin.y == 152, "T1 and T3 have not moved: %.0f %.0f", header[@1].frame.origin.y, header[@3].frame.origin.y);
+    dragTo(114 - 45);   // up by 45: T2's top (31) crossed T1's middle
+    CHECK(header[@1].frame.origin.y == 76, "now T1 makes room: %.0f", header[@1].frame.origin.y);
+    dragTo(114);
+    CHECK(header[@1].frame.origin.y == 0, "and returns when T2 goes back");
+    [doc mouseUp:JFWMouseEvent(NSEventTypeLeftMouseUp, a, _window, 0)];
+    CHECK(_ds.calls.count == 0, "dropped in place: nothing asked");
+}
+
+/// A track that may not move stays where it is and cannot be passed: tracks move within the run of movable
+/// tracks around them.
+- (void)testAnImmovableTrackIsNeitherMovedNorPassed {
+    [self setUpNames:@[ @"F", @"U", @"A", @"B" ]];       // F floats; U may not move
+    _ds.immovable = [NSSet setWithObject:@"U"];
+    NSView *doc = [self headerDocForBand:1];
+    NSPoint a = [doc convertPoint:NSMakePoint(40, 125) toView:nil], b = [doc convertPoint:NSMakePoint(40, -200) toView:nil];   // B far above everything
+    [doc mouseDown:JFWMouseEvent(NSEventTypeLeftMouseDown, a, _window, 0)];
+    [doc mouseDragged:JFWMouseEvent(NSEventTypeLeftMouseDragged, b, _window, 0)];
+    NSMutableDictionary<NSNumber *, JFWTimelineTrackHeaderView *> *header = [NSMutableDictionary dictionary];
+    for (JFWTimelineTrackHeaderView *h in doc.subviews) if ([h isKindOfClass:[JFWTimelineTrackHeaderView class]]) header[@(h.track)] = h;
+    CHECK(header[@1].frame.origin.y == 0, "U stays at the top: %.0f", header[@1].frame.origin.y);
+    CHECK(header[@3].frame.origin.y == 50, "the lifted B stops below U: %.0f", header[@3].frame.origin.y);
+    CHECK(header[@2].frame.origin.y == 100, "A makes room: %.0f", header[@2].frame.origin.y);
+    [doc mouseUp:JFWMouseEvent(NSEventTypeLeftMouseUp, b, _window, 0)];
+    CHECK([_ds.calls isEqual:@[ [self call:3 :2] ]], "B goes above A but not above U: index 2, got %@", _ds.calls);
+}
+
+- (void)testAnImmovableTrackCannotBeDragged {
+    [self setUpNames:@[ @"F", @"U", @"A", @"B" ]];
+    _ds.immovable = [NSSet setWithObject:@"U"];
+    [self dragBand:1 from:25 to:140];
+    CHECK(_ds.calls.count == 0, "U is not moved");
+}
+
+- (void)testATrackBetweenImmovableOnesCannotBeDragged {
+    [self setUpNames:@[ @"F", @"U", @"A", @"V" ]];
+    _ds.immovable = [NSSet setWithObjects:@"U", @"V", nil];
+    [self dragBand:1 from:75 to:-300];
+    [self dragBand:1 from:75 to:400];
+    CHECK(_ds.calls.count == 0, "A is boxed in: nothing to do");
+}
+
+- (void)testTracksAreReorderedOnBothSidesOfAnImmovableOne {
+    [self setUpNames:@[ @"A", @"B", @"U", @"C", @"D" ]];
+    _ds.immovable = [NSSet setWithObject:@"U"];
+    [self dragBand:1 from:225 to:-500];     // D to the top of its run: below U
+    CHECK([_ds.calls isEqual:@[ [self call:4 :3] ]], "D goes above C, not above U: index 3, got %@", _ds.calls);
+    [_ds.calls removeAllObjects];
+    [self dragBand:1 from:25 to:900];       // A down: below B, not below U
+    CHECK([_ds.calls isEqual:@[ [self call:0 :1] ]], "A goes below B, not below U: index 1, got %@", _ds.calls);
 }
 @end
