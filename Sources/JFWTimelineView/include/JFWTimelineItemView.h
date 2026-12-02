@@ -21,10 +21,10 @@ NS_ASSUME_NONNULL_BEGIN
  */
 @interface JFWTimelineItemView : NSView
 
-/// @brief The item this view currently represents. Maintained by the timeline.
+/** @brief The item this view currently represents. Maintained by the timeline. */
 @property (nonatomic, strong, nullable) NSIndexPath *indexPath;
 
-/// @brief Whether the item is selected. Maintained by the timeline.
+/** @brief Whether the item is selected. Maintained by the timeline. */
 @property (nonatomic, assign) BOOL selected;
 
 /**

@@ -340,10 +340,10 @@ didRequestDeleteItemsAtIndexPaths:(NSArray<NSIndexPath *> *)indexPaths;
  */
 @interface JFWTimelineView : NSView
 
-/// @brief The object that supplies the model. Not retained.
+/** @brief The object that supplies the model. Not retained. */
 @property (nonatomic, weak, nullable) id<JFWTimelineViewDataSource> dataSource;
 
-/// @brief The object that supplies the views and receives notifications. Not retained.
+/** @brief The object that supplies the views and receives notifications. Not retained. */
 @property (nonatomic, weak, nullable) id<JFWTimelineViewDelegate> delegate;
 
 #pragma mark Zoom
@@ -359,10 +359,10 @@ didRequestDeleteItemsAtIndexPaths:(NSArray<NSIndexPath *> *)indexPaths;
  */
 @property (nonatomic, assign) double pixelsPerSecond;
 
-/// @brief The lowest zoom. The default is 2.
+/** @brief The lowest zoom. The default is 2. */
 @property (nonatomic, assign) double minPixelsPerSecond;
 
-/// @brief The highest zoom. The default is 10000.
+/** @brief The highest zoom. The default is 10000. */
 @property (nonatomic, assign) double maxPixelsPerSecond;
 
 /**
@@ -374,7 +374,7 @@ didRequestDeleteItemsAtIndexPaths:(NSArray<NSIndexPath *> *)indexPaths;
  */
 - (void)beginZoom;
 
-/// @brief Ends a zoom session begun with `-beginZoom`.
+/** @brief Ends a zoom session begun with `-beginZoom`. */
 - (void)endZoom;
 
 /**
@@ -396,7 +396,7 @@ didRequestDeleteItemsAtIndexPaths:(NSArray<NSIndexPath *> *)indexPaths;
  */
 @property (nonatomic, assign) JFWTime currentTime;
 
-/// @brief If YES the view scrolls to keep the playhead visible as it moves.
+/** @brief If YES the view scrolls to keep the playhead visible as it moves. */
 @property (nonatomic, assign) BOOL followsPlayhead;
 
 /**
@@ -410,10 +410,10 @@ didRequestDeleteItemsAtIndexPaths:(NSArray<NSIndexPath *> *)indexPaths;
 
 #pragma mark Layout
 
-/// @brief The height of a track when the delegate does not say. The default is 80.
+/** @brief The height of a track when the delegate does not say. The default is 80. */
 @property (nonatomic, assign) CGFloat defaultTrackHeight;
 
-/// @brief The height of the ruler. The default is 40.
+/** @brief The height of the ruler. The default is 40. */
 @property (nonatomic, assign) CGFloat headerHeight;
 
 /**
@@ -425,10 +425,10 @@ didRequestDeleteItemsAtIndexPaths:(NSArray<NSIndexPath *> *)indexPaths;
  */
 @property (nonatomic, assign) CGFloat trackHeaderWidth;
 
-/// @brief The smallest width of the track header column. The default is 80.
+/** @brief The smallest width of the track header column. The default is 80. */
 @property (nonatomic, assign) CGFloat minTrackHeaderWidth;
 
-/// @brief The largest width of the track header column. The default is 400.
+/** @brief The largest width of the track header column. The default is 400. */
 @property (nonatomic, assign) CGFloat maxTrackHeaderWidth;
 
 /**
@@ -438,10 +438,10 @@ didRequestDeleteItemsAtIndexPaths:(NSArray<NSIndexPath *> *)indexPaths;
  */
 @property (nonatomic, assign) JFWTime minimumDuration;
 
-/// @brief The time range currently visible in the track area.
+/** @brief The time range currently visible in the track area. */
 @property (nonatomic, readonly) JFWTimeRange visibleTimeRange;
 
-/// @brief The scroll view that hosts the tracks.
+/** @brief The scroll view that hosts the tracks. */
 @property (nonatomic, readonly) NSScrollView *scrollView;
 
 #pragma mark Reuse
@@ -484,7 +484,7 @@ didRequestDeleteItemsAtIndexPaths:(NSArray<NSIndexPath *> *)indexPaths;
  */
 - (void)noteHeightOfTracksChanged;
 
-/// @brief Re-queries the data source and rebuilds all visible item views.
+/** @brief Re-queries the data source and rebuilds all visible item views. */
 - (void)reloadData;
 
 /**
@@ -545,10 +545,10 @@ didRequestDeleteItemsAtIndexPaths:(NSArray<NSIndexPath *> *)indexPaths;
 
 #pragma mark Selection
 
-/// @brief The selected items.
+/** @brief The selected items. */
 @property (nonatomic, copy) NSSet<NSIndexPath *> *selectedItemIndexPaths;
 
-/// @brief Deselects all items.
+/** @brief Deselects all items. */
 - (void)deselectAll;
 
 @end

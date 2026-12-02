@@ -19,13 +19,13 @@ NS_ASSUME_NONNULL_BEGIN
  */
 @interface JFWTimelineTrackHeaderView : NSView
 
-/// @brief The track this header currently represents. Maintained by the timeline.
+/** @brief The track this header currently represents. Maintained by the timeline. */
 @property (nonatomic, assign) NSInteger track;
 
-/// @brief The text shown in the header. Set by the delegate.
+/** @brief The text shown in the header. Set by the delegate. */
 @property (nonatomic, copy) NSString *title;
 
-/// @brief The colour of the swatch along the left edge. nil hides it.
+/** @brief The colour of the swatch along the left edge. nil hides it. */
 @property (nonatomic, strong, nullable) NSColor *color;
 
 @end

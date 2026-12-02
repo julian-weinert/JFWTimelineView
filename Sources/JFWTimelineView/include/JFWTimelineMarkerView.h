@@ -14,7 +14,7 @@ NS_ASSUME_NONNULL_BEGIN
  */
 @interface JFWTimelineMarkerView : JFWTimelineItemView
 
-/// @brief The colour of the diamond. Set by the delegate.
+/** @brief The colour of the diamond. Set by the delegate. */
 @property (nonatomic, strong) NSColor *color;
 
 @end

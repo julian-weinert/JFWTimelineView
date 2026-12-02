@@ -15,16 +15,16 @@ NS_ASSUME_NONNULL_BEGIN
  */
 @interface JFWTimelineRegionView : JFWTimelineItemView
 
-/// @brief The base colour of the region. Set by the delegate.
+/** @brief The base colour of the region. Set by the delegate. */
 @property (nonatomic, strong) NSColor *color;
 
-/// @brief The text shown in the title strip. Set by the delegate.
+/** @brief The text shown in the title strip. Set by the delegate. */
 @property (nonatomic, copy) NSString *title;
 
-/// @brief The height of the title strip. 0 hides it.
+/** @brief The height of the title strip. 0 hides it. */
 @property (nonatomic, assign) CGFloat titleHeight;
 
-/// @brief The area below the title strip, in view coordinates, already clipped to the rounded shape.
+/** @brief The area below the title strip, in view coordinates, already clipped to the rounded shape. */
 @property (nonatomic, readonly) NSRect contentRect;
 
 /**

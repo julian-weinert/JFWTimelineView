@@ -14,7 +14,7 @@ NS_ASSUME_NONNULL_BEGIN
  */
 @interface JFWTimelineHeaderView : NSView
 
-/// @brief The timeline this ruler belongs to.
+/** @brief The timeline this ruler belongs to. */
 @property (nonatomic, weak, nullable) JFWTimelineView *timelineView;
 
 /**

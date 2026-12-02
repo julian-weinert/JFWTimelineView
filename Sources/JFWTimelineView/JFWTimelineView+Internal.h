@@ -17,10 +17,10 @@ NS_ASSUME_NONNULL_BEGIN
  */
 static inline CGFloat JFWRulerLabelRowHeight(CGFloat headerHeight) { return round(headerHeight * 0.5); }
 
-/// @brief Calls from the ruler (and tests) into the timeline view.
+/** @brief Calls from the ruler (and tests) into the timeline view. */
 @interface JFWTimelineView (Internal)
 
-/// @brief The horizontal scroll offset of the track area.
+/** @brief The horizontal scroll offset of the track area. */
 @property (nonatomic, readonly) CGFloat scrollOffsetX;
 
 /**
@@ -40,7 +40,7 @@ static inline CGFloat JFWRulerLabelRowHeight(CGFloat headerHeight) { return roun
  */
 - (void)dragEndMarkerToHeaderX:(CGFloat)x modifierFlags:(NSEventModifierFlags)flags;
 
-/// @brief Called by the ruler when the end marker drag ends; the extent may shrink to the new duration now.
+/** @brief Called by the ruler when the end marker drag ends; the extent may shrink to the new duration now. */
 - (void)endMarkerDragDidEnd;
 
 /**
