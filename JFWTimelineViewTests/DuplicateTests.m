@@ -141,7 +141,7 @@
     CHECK(_ds.rangeSets == 1 && fabs(JFWRangeFromValue(_ds.tracks[0][1]).start - 7.35) < 0.02, "Command moves without snapping: %.3f", JFWRangeFromValue(_ds.tracks[0][1]).start);
 }
 
-/// While dragging with Option the originals are shown dimmed where they were.
+/// While dragging with Option the originals are left behind as they were and the dragged copy is a little transparent.
 - (void)testTheOriginalsShowWhileOptionIsDown {
     NSRect r = [_timeline frameOfItemAtIndexPath:[self path:0 :0]];
     NSPoint a = NSMakePoint(NSMidX(r), NSMidY(r));
@@ -149,12 +149,14 @@
     [_content mouseDown:JFWMouseEvent(NSEventTypeLeftMouseDown, [_content convertPoint:a toView:nil], _window, opt)];
     [_content mouseDragged:JFWMouseEvent(NSEventTypeLeftMouseDragged, [_content convertPoint:NSMakePoint(a.x + 100, a.y) toView:nil], _window, opt)];
     int ghosts = 0;
-    for (CALayer *l in _content.layer.sublayers) if (l.zPosition == -0.05 && l.opacity < 1) ghosts++;
-    CHECK(ghosts == 1, "one dimmed original: %d", ghosts);
+    for (CALayer *l in _content.layer.sublayers) if (l.zPosition == -0.05 && l.opacity == 1) ghosts++;
+    CHECK(ghosts == 1, "one original left behind, at full opacity: %d", ghosts);
+    NSView *dragged = [_timeline viewForItemAtIndexPath:[self path:0 :0]];
+    CHECK(dragged.alphaValue < 1 && dragged.alphaValue > 0.5, "the dragged copy is slightly transparent: %.2f", dragged.alphaValue);
     [_content mouseDragged:JFWMouseEvent(NSEventTypeLeftMouseDragged, [_content convertPoint:NSMakePoint(a.x + 110, a.y) toView:nil], _window, 0)];   // Option released
     ghosts = 0;
     for (CALayer *l in _content.layer.sublayers) if (l.zPosition == -0.05) ghosts++;
-    CHECK(ghosts == 0, "gone when Option is released");
+    CHECK(ghosts == 0 && dragged.alphaValue == 1, "gone, and the item opaque again, when Option is released");
     [_content mouseUp:JFWMouseEvent(NSEventTypeLeftMouseUp, [_content convertPoint:NSMakePoint(a.x + 110, a.y) toView:nil], _window, 0)];
 }
 @end

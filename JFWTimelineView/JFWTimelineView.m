@@ -2430,12 +2430,14 @@ static BOOL JFWLayerYRunsDown(NSView *view) {
     if ([del respondsToSelector:@selector(timelineViewSelectionDidChange:)]) [del timelineViewSelectionDidChange:self];
 }
 
-/// Shows or hides the dimmed originals while Option-dragging, and the copy cursor.
+/// While Option-dragging: leaves the originals behind where they were (an image of each, as it looks) and makes the
+/// dragged copies slightly transparent, with the copy cursor. Hiding restores both.
 - (void)setDragGhostsVisible:(BOOL)visible {
     if (visible == (_dragGhosts != nil)) return;
     if (!visible) {
         for (CALayer *g in _dragGhosts) [g removeFromSuperlayer];
         _dragGhosts = nil;
+        for (JFWDragItem *it in _dragOrder) _visibleViews[it.path].alphaValue = 1;
         [NSCursor.arrowCursor set];
         return;
     }
@@ -2450,8 +2452,8 @@ static BOOL JFWLayerYRunsDown(NSView *view) {
         CALayer *ghost = [CALayer layer];
         ghost.contents = (__bridge id)rep.CGImage;
         ghost.contentsScale = self.window.backingScaleFactor ?: 1;
-        ghost.opacity = 0.55;
         ghost.zPosition = -0.05;   // below the items, above the lanes
+        v.alphaValue = 0.7;        // the dragged copy
         const CGFloat top = JFWLayerYRunsDown(content) ? f.origin.y : content.bounds.size.height - NSMaxY(f);
         ghost.frame = CGRectMake(f.origin.x, top, f.size.width, f.size.height);
         [content.layer addSublayer:ghost];

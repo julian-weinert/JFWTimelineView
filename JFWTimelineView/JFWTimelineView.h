@@ -320,8 +320,8 @@ NS_ASSUME_NONNULL_BEGIN
  * @brief The user Option-dragged items: duplicate them.
  *
  * Duplicating items by Option-dragging is off unless this is implemented. The drag works like a move: the dragged
- * items follow the pointer (and snap) while the originals stay where they are, shown dimmed, and the pointer shows
- * the copy cursor. When the user releases with Option held, this is called once for every dragged item whose track
+ * items follow the pointer (and snap), slightly transparent, while the originals stay where they are, as they look,
+ * and the pointer shows the copy cursor. When the user releases with Option held, this is called once for every dragged item whose track
  * or time changed, instead of the move and resize methods; the originals are not touched. Releasing without Option
  * is an ordinary move. Items that may not be moved (see `-timelineView:canMoveItemAtIndexPath:`, `locked`) cannot be
  * duplicated by dragging either.
