@@ -1487,18 +1487,26 @@ static const CGFloat kHeaderEdgeGrabWidth = 4;   // right edge of the column: dr
         }
     }
     _reorderPointerY = [_reorderDoc convertPoint:event.locationInWindow fromView:nil].y;
-    // The track lands after as many of the other tracks as have their middle above the dragged header's middle.
+    // The dragged header passes a neighbour once its leading edge (the top when moving up, the bottom when moving
+    // down) crosses the neighbour's middle. An edge, not the header's own middle, so the first and the last track
+    // of a band can always be passed: the header stops at the band's ends, but its edge reaches every middle,
+    // whatever the heights are.
     NSArray<NSNumber *> *list = _bandTracks[_reorderBand];
-    const CGFloat middle = [self reorderPreviewYOfTrack:_reorderTrack] + _tracks[_reorderTrack]->height / 2;
-    NSInteger above = 0;
-    for (NSInteger k = 0; k < (NSInteger)list.count; k++) {
-        if (k == _reorderFrom) continue;
+    const CGFloat top = [self reorderPreviewYOfTrack:_reorderTrack], bottom = top + _tracks[_reorderTrack]->height;
+    NSInteger newPos = _reorderFrom;
+    for (NSInteger k = _reorderFrom - 1; k >= 0; k--) {
         JFWTrackCache *c = _tracks[list[k].integerValue];
-        const CGFloat mid = c->y + c->height / 2;
-        // Pushed against an end of the band the middles can be equal: that passes the tracks below, not above.
-        if (mid < middle || (mid == middle && k > _reorderFrom)) above++;
+        if (top >= c->y + c->height / 2) break;
+        newPos = k;
     }
-    _reorderNewPos = above;
+    if (newPos == _reorderFrom) {
+        for (NSInteger k = _reorderFrom + 1; k < (NSInteger)list.count; k++) {
+            JFWTrackCache *c = _tracks[list[k].integerValue];
+            if (bottom <= c->y + c->height / 2) break;
+            newPos = k;
+        }
+    }
+    _reorderNewPos = newPos;
     [self updateReorderLift];
     [self updateVisibleTrackHeaders];   // moves the pressed header and slides the others apart
     [self updateVisibleItems];          // and the same for the tracks themselves
