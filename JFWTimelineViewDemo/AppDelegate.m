@@ -350,7 +350,8 @@ static const CGFloat kMarkerLaneHeight = 24;
 - (BOOL)timelineView:(JFWTimelineView *)tv canSelectItemAtIndexPath:(NSIndexPath *)p { return !_model.tracks[p.track].sinks; }
 
 // Drag and drop across the view boundary (moving inside the timeline does not use it): files from the Finder are
-// dropped on the scrolling tracks and become four-second regions; regions dragged out leave as their name.
+// dropped on the scrolling tracks and become four-second regions. Dragging regions out of the view is off: the demo does not
+// implement timelineView:pasteboardWriterForItemAtIndexPath:.
 - (NSDragOperation)timelineView:(JFWTimelineView *)tv validateDrop:(id<NSDraggingInfo>)info proposedTrack:(NSInteger *)track proposedTime:(JFWTime *)time {
     DemoTrack *target = _model.tracks[*track];
     const BOOL hasFiles = [info.draggingPasteboard canReadObjectForClasses:@[ NSURL.class ] options:@{ NSPasteboardURLReadingFileURLsOnlyKey: @YES }];
@@ -369,10 +370,6 @@ static const CGFloat kMarkerLaneHeight = 24;
         start += 4;
     }
     return files.count > 0;
-}
-
-- (id<NSPasteboardWriting>)timelineView:(JFWTimelineView *)tv pasteboardWriterForItemAtIndexPath:(NSIndexPath *)p {
-    return _model.tracks[p.track].regions[p.item].name;
 }
 
 // Locking: a convenience for "may not move, may not resize", with a lock icon and a darker look. Toggled with the
