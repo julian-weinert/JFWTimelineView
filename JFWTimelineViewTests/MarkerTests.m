@@ -10,6 +10,7 @@
 
 @interface MarkerDataSource : NSObject <JFWTimelineViewDataSource, JFWTimelineViewDelegate>
 @property NSMutableArray<NSMutableArray<NSValue *> *> *tracks;
+@property NSIndexPath *immovable;   // canMoveItemAtIndexPath: says NO for this item
 @property int resizeMode;   // 0: resizing allowed, 1: canResizeItemAtIndexPath: says NO, 2: not implemented
 @end
 
@@ -19,6 +20,7 @@
 - (JFWTimeRange)timelineView:(JFWTimelineView *)tv timeRangeForItemAtIndexPath:(NSIndexPath *)p { return JFWRangeFromValue(_tracks[p.track][p.item]); }
 - (CGFloat)timelineView:(JFWTimelineView *)tv heightOfTrack:(NSInteger)k { return k == 0 ? 24 : 76; }
 - (BOOL)timelineView:(JFWTimelineView *)tv canResizeItemAtIndexPath:(NSIndexPath *)p { return _resizeMode == 0; }
+- (BOOL)timelineView:(JFWTimelineView *)tv canMoveItemAtIndexPath:(NSIndexPath *)p { return ![p isEqual:_immovable]; }
 - (BOOL)respondsToSelector:(SEL)s { return s == @selector(timelineView:canResizeItemAtIndexPath:) && _resizeMode == 2 ? NO : [super respondsToSelector:s]; }
 - (NSIndexPath *)timelineView:(JFWTimelineView *)tv setTimeRange:(JFWTimeRange)r forItemAtIndexPath:(NSIndexPath *)p {
     _tracks[p.track][p.item] = JFWRangeValue(r.start, r.duration);
@@ -127,6 +129,31 @@
         JFWTimeRange r = JFWRangeFromValue(_ds.tracks[1][0]);
         CHECK(fabs(r.start - 11) < 0.02 && fabs(r.duration - 4) < 0.001, "mode %@: moved by 1 s, still 4 s long, got %.3f + %.3f", mode, r.start, r.duration);
     }
+}
+
+/// Moving in time is per item: an item the data source forbids moving cannot be dragged, the others can.
+- (void)testAnItemTheDataSourceForbidsMovingStaysPut {
+    _timeline.pixelsPerSecond = 20;                          // regions at x 200...280 and 400...500
+    NSIndexPath *second = [NSIndexPath indexPathForItem:1 inTrack:1];
+    _ds.immovable = _region;
+    [_timeline reloadData];
+    NSRect f0 = [_timeline frameOfItemAtIndexPath:_region], f1 = [_timeline frameOfItemAtIndexPath:second];
+    JFWDrag(_content, _window, NSMakePoint(NSMidX(f0), NSMidY(f0)), NSMakePoint(NSMidX(f0) + 40, NSMidY(f0)), 0);
+    CHECK(JFWTimeRangeEqual(JFWRangeFromValue(_ds.tracks[1][0]), JFWTimeRangeMake(10, 4)), "the forbidden region did not move");
+    JFWDrag(_content, _window, NSMakePoint(NSMidX(f1), NSMidY(f1)), NSMakePoint(NSMidX(f1) + 40, NSMidY(f1)), 0);
+    CHECK(fabs(JFWRangeFromValue(_ds.tracks[1][1]).start - 22) < 0.02, "the other one moved by 2 s, got %.3f", JFWRangeFromValue(_ds.tracks[1][1]).start);
+}
+
+- (void)testSelectedItemsThatMayNotMoveStayWhileTheOthersMove {
+    _timeline.pixelsPerSecond = 20;
+    NSIndexPath *second = [NSIndexPath indexPathForItem:1 inTrack:1];
+    _ds.immovable = _region;
+    [_timeline reloadData];
+    _timeline.selectedItemIndexPaths = [NSSet setWithObjects:_region, second, nil];
+    NSRect f1 = [_timeline frameOfItemAtIndexPath:second];
+    JFWDrag(_content, _window, NSMakePoint(NSMidX(f1), NSMidY(f1)), NSMakePoint(NSMidX(f1) + 40, NSMidY(f1)), 0);
+    CHECK(JFWTimeRangeEqual(JFWRangeFromValue(_ds.tracks[1][0]), JFWTimeRangeMake(10, 4)), "the forbidden region stays");
+    CHECK(fabs(JFWRangeFromValue(_ds.tracks[1][1]).start - 22) < 0.02, "the other region moved");
 }
 
 @end

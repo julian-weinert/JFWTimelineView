@@ -1822,6 +1822,13 @@ static const CGFloat kHeaderEdgeGrabWidth = 4;   // right edge of the column: dr
         && [ds respondsToSelector:@selector(timelineView:canResizeItemAtIndexPath:)]
         && [ds timelineView:self canResizeItemAtIndexPath:v.indexPath];
 }
+/// Whether the user may move this item at all (in time, or to another track): editing is implemented and the data
+/// source does not forbid it (-timelineView:canMoveItemAtIndexPath:, YES if not implemented).
+- (BOOL)canMoveItemAtPath:(NSIndexPath *)path {
+    id<JFWTimelineViewDataSource> ds = _dataSource;
+    if (![self canMoveInTime]) return NO;
+    return ![ds respondsToSelector:@selector(timelineView:canMoveItemAtIndexPath:)] || [ds timelineView:self canMoveItemAtIndexPath:path];
+}
 - (BOOL)canMoveAcrossTracks {
     return [_dataSource respondsToSelector:@selector(timelineView:moveItemAtIndexPath:toTrack:timeRange:)];
 }
@@ -1833,7 +1840,7 @@ static const CGFloat kHeaderEdgeGrabWidth = 4;   // right edge of the column: dr
         if (p.x - f.origin.x < edge) return JFWDragModeResizeLeft;
         if (NSMaxX(f) - p.x < edge) return JFWDragModeResizeRight;
     }
-    return [self canMoveInTime] ? JFWDragModeMove : JFWDragModeNone;
+    return [self canMoveItemAtPath:v.indexPath] ? JFWDragModeMove : JFWDragModeNone;
 }
 
 /// Adds a resize cursor rect for the left and right edge zone of every visible resizable item.
@@ -1892,6 +1899,7 @@ static const CGFloat kHeaderEdgeGrabWidth = 4;   // right edge of the column: dr
     for (NSIndexPath *ip in paths) {
         JFWTimeRange r;
         if (![self cachedRange:&r forPath:ip]) continue;
+        if (mode == JFWDragModeMove && ![self canMoveItemAtPath:ip]) continue;   // selected items that may not move stay where they are
         JFWDragItem *item = [[JFWDragItem alloc] init];
         item.path = ip;
         item.origRange = item.curRange = r;

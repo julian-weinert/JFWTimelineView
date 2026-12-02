@@ -170,6 +170,21 @@ NS_ASSUME_NONNULL_BEGIN
                              timeRange:(JFWTimeRange)timeRange;
 
 /**
+ * @brief Whether the user may move an item: in time, and to another track.
+ *
+ * Asked for every item of a drag. If this returns NO the item cannot be dragged. Selected items that may not move
+ * stay where they are while the others of the selection move. Resizing is separate (see
+ * `-timelineView:canResizeItemAtIndexPath:`). Which tracks a movable item may go to is decided by
+ * `-timelineView:canMoveItemAtIndexPath:toTrack:`. If not implemented, every item may move, as long as the
+ * editing methods are implemented.
+ *
+ * @param timelineView The timeline view asking.
+ * @param indexPath The item.
+ * @return YES if the item may move.
+ */
+- (BOOL)timelineView:(JFWTimelineView *)timelineView canMoveItemAtIndexPath:(NSIndexPath *)indexPath;
+
+/**
  * @brief Whether the user may resize an item by dragging its left or right edge.
  *
  * Only asked for items whose view is resizable (`-[JFWTimelineItemView resizable]`: regions are, markers are
