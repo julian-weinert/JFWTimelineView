@@ -170,6 +170,21 @@ NS_ASSUME_NONNULL_BEGIN
                              timeRange:(JFWTimeRange)timeRange;
 
 /**
+ * @brief Whether the user may select an item.
+ *
+ * Asked for the items the user clicks, sweeps with the rubber band, or selects with Select All. An item that
+ * cannot be selected is not there for the mouse: pressing it acts like pressing empty space (it clears the
+ * selection, or starts a rubber band), so it can neither be moved nor resized by dragging. It is still drawn, and
+ * the client may still select it in code through `selectedItemIndexPaths`. Items that are already selected stay
+ * so until the selection changes. If not implemented, every item can be selected.
+ *
+ * @param timelineView The timeline view asking.
+ * @param indexPath The item.
+ * @return YES if the user may select the item.
+ */
+- (BOOL)timelineView:(JFWTimelineView *)timelineView canSelectItemAtIndexPath:(NSIndexPath *)indexPath;
+
+/**
  * @brief Whether an item is locked: it can be selected, but not moved or resized.
  *
  * A convenience for the two permissions below: a locked item answers NO to `-timelineView:canMoveItemAtIndexPath:`

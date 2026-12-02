@@ -1781,11 +1781,18 @@ static const CGFloat kHeaderEdgeGrabWidth = 4;   // right edge of the column: dr
     }
 }
 
+/// Whether the user may select this item (-timelineView:canSelectItemAtIndexPath:, YES if not implemented).
+- (BOOL)canSelectItemAtPath:(NSIndexPath *)path {
+    id<JFWTimelineViewDataSource> ds = _dataSource;
+    return ![ds respondsToSelector:@selector(timelineView:canSelectItemAtIndexPath:)] || [ds timelineView:self canSelectItemAtIndexPath:path];
+}
+
 - (void)contentSelectAll {
     NSMutableSet *all = [NSMutableSet set];
     for (NSInteger t = 0; t < (NSInteger)_tracks.count; t++) {
         for (NSInteger i = 0; i < _tracks[t]->count; i++) {
-            [all addObject:[NSIndexPath indexPathForItem:i inTrack:t]];
+            NSIndexPath *p = [NSIndexPath indexPathForItem:i inTrack:t];
+            if ([self canSelectItemAtPath:p]) [all addObject:p];
         }
     }
     [self applySelection:all notify:YES];
@@ -1872,6 +1879,7 @@ static const CGFloat kHeaderEdgeGrabWidth = 4;   // right edge of the column: dr
 
     NSPoint p = [content convertPoint:event.locationInWindow fromView:nil];
     JFWTimelineItemView *hit = [self itemViewAtContentPoint:p inContent:content];
+    if (hit && ![self canSelectItemAtPath:hit.indexPath]) hit = nil;   // an item that cannot be selected is not there for the mouse
     BOOL toggle = (event.modifierFlags & (NSEventModifierFlagCommand | NSEventModifierFlagShift)) != 0;
 
     if (!hit) {
@@ -1967,7 +1975,8 @@ static const CGFloat kHeaderEdgeGrabWidth = 4;   // right edge of the column: dr
                 if (e.end <= t0) continue;
                 const NSRect f = [self contentFrameForRange:JFWTimeRangeMake(e.start, e.end - e.start) track:t];
                 if (NSMaxX(f) > NSMinX(r) && NSMinX(f) < NSMaxX(r) && NSMaxY(f) > NSMinY(r) && NSMinY(f) < NSMaxY(r)) {
-                    [paths addObject:[NSIndexPath indexPathForItem:e.index inTrack:t]];
+                    NSIndexPath *path = [NSIndexPath indexPathForItem:e.index inTrack:t];
+                    if ([self canSelectItemAtPath:path]) [paths addObject:path];
                 }
             }
         }];

@@ -345,6 +345,9 @@ static const CGFloat kMarkerLaneHeight = 24;
     return p.track != [self firstScrollingTrack];
 }
 
+// The Master track's region is part of the furniture: it cannot be selected (and so not touched).
+- (BOOL)timelineView:(JFWTimelineView *)tv canSelectItemAtIndexPath:(NSIndexPath *)p { return !_model.tracks[p.track].sinks; }
+
 // Locking: a convenience for "may not move, may not resize", with a lock icon and a darker look. Toggled with the
 // Edit menu (Command-L) for the selected regions; the timeline re-reads the item's state when it is reloaded.
 - (BOOL)timelineView:(JFWTimelineView *)tv isItemLockedAtIndexPath:(NSIndexPath *)p {
