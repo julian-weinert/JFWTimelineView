@@ -62,3 +62,7 @@ shows in Quick Help and code completion and which Doxygen can turn into HTML. Th
 
 Open `JFWTimelineView.xcodeproj` in Xcode to run the demo app (scheme `JFWTimelineDemo`) or the tests (⌘U, scheme
 `JFWTimelineViewTests`).
+
+## License
+
+[WTFPL](LICENSE), version 2: do what the fuck you want to.
