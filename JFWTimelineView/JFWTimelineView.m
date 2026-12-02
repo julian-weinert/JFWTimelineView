@@ -346,6 +346,8 @@ static const CGFloat kScrubSnapPixels = 8;   // how close (in points) the scrub 
     _scrollView.hasVerticalScroller = YES;
     _scrollView.hasHorizontalScroller = YES;
     _scrollView.autohidesScrollers = YES;
+    _scrollView.horizontalScrollElasticity = NSScrollElasticityAllowed;   // rubber-band both ways, even when everything fits
+    _scrollView.verticalScrollElasticity = NSScrollElasticityAllowed;
     _scrollView.drawsBackground = NO;
     _scrollView.borderType = NSNoBorder;
     _scrollView.documentView = _content;
@@ -371,6 +373,7 @@ static const CGFloat kScrubSnapPixels = 8;   // how close (in points) the scrub 
     _headerDoc.band = 1;
     _headerScroll = [[NSScrollView alloc] initWithFrame:NSZeroRect];
     _headerScroll.hasVerticalScroller = NO;
+    _headerScroll.verticalScrollElasticity = NSScrollElasticityAllowed;   // lets the clip view take the tracks' rubber-band offsets
     _headerScroll.hasHorizontalScroller = NO;
     _headerScroll.drawsBackground = NO;
     _headerScroll.borderType = NSNoBorder;
@@ -451,7 +454,7 @@ static const CGFloat kScrubSnapPixels = 8;   // how close (in points) the scrub 
     NSClipView *c = _headerScroll.contentView;
     const CGFloat y = _scrollView.contentView.bounds.origin.y + _scrollView.contentInsets.top;   // the first row below the floating strip
     if (c.bounds.origin.y != y) {
-        [c scrollToPoint:NSMakePoint(0, y)];
+        [c scrollToPoint:NSMakePoint(0, y)];   // not constrained (the header scroll view allows elasticity): the headers follow the rubber band too
         [_headerScroll reflectScrolledClipView:c];
     }
 }

@@ -35,6 +35,7 @@
 		AA0F342BF3C8E569CB3CFFB4 /* FollowTests.m in Sources */ = {isa = PBXBuildFile; fileRef = 53EA9379EA3990F68C699716 /* FollowTests.m */; };
 		AA0F342BF3C8E569CB3CFFB5 /* LockTests.m in Sources */ = {isa = PBXBuildFile; fileRef = 53EA9379EA3990F68C699717 /* LockTests.m */; };
 		AA0F342BF3C8E569CB3CFFB6 /* CanSelectTests.m in Sources */ = {isa = PBXBuildFile; fileRef = 53EA9379EA3990F68C699718 /* CanSelectTests.m */; };
+		AA0F342BF3C8E569CB3CFFB7 /* ElasticityTests.m in Sources */ = {isa = PBXBuildFile; fileRef = 53EA9379EA3990F68C699719 /* ElasticityTests.m */; };
 		AA0F342BF3C8E569CB3CFFB0 /* TrackHeightTests.m in Sources */ = {isa = PBXBuildFile; fileRef = 53EA9379EA3990F68C699712 /* TrackHeightTests.m */; };
 		BB85E99A9B328EA1E925269D /* TrackChangeTests.m in Sources */ = {isa = PBXBuildFile; fileRef = C816644CC2BD8AE7061C8E3A /* TrackChangeTests.m */; };
 		BE6F0EA79FE49AF15E15B744 /* AppDelegate.m in Sources */ = {isa = PBXBuildFile; fileRef = 8A70E3D34979DC1BC90C2E4D /* AppDelegate.m */; };
@@ -62,6 +63,7 @@
 		53EA9379EA3990F68C699716 /* FollowTests.m */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.objc; path = FollowTests.m; sourceTree = "<group>"; };
 		53EA9379EA3990F68C699717 /* LockTests.m */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.objc; path = LockTests.m; sourceTree = "<group>"; };
 		53EA9379EA3990F68C699718 /* CanSelectTests.m */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.objc; path = CanSelectTests.m; sourceTree = "<group>"; };
+		53EA9379EA3990F68C699719 /* ElasticityTests.m */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.objc; path = ElasticityTests.m; sourceTree = "<group>"; };
 		53EA9379EA3990F68C699712 /* TrackHeightTests.m */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.objc; path = TrackHeightTests.m; sourceTree = "<group>"; };
 		5405BE25C887F72763C7BAF4 /* ScrubTests.m */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.objc; path = ScrubTests.m; sourceTree = "<group>"; };
 		5681C33115BF2FE4ECE64F3F /* JFWTimelineViewTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = JFWTimelineViewTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -200,6 +202,7 @@
 				53EA9379EA3990F68C699716 /* FollowTests.m */,
 				53EA9379EA3990F68C699717 /* LockTests.m */,
 				53EA9379EA3990F68C699718 /* CanSelectTests.m */,
+				53EA9379EA3990F68C699719 /* ElasticityTests.m */,
 				53EA9379EA3990F68C699712 /* TrackHeightTests.m */,
 			);
 			name = Tests;
@@ -331,6 +334,7 @@
 				AA0F342BF3C8E569CB3CFFB4 /* FollowTests.m in Sources */,
 				AA0F342BF3C8E569CB3CFFB5 /* LockTests.m in Sources */,
 				AA0F342BF3C8E569CB3CFFB6 /* CanSelectTests.m in Sources */,
+				AA0F342BF3C8E569CB3CFFB7 /* ElasticityTests.m in Sources */,
 				AA0F342BF3C8E569CB3CFFB0 /* TrackHeightTests.m in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
