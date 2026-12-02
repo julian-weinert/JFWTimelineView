@@ -75,10 +75,8 @@ typedef NS_ENUM(NSInteger, JFWDragMode) {
 @property (nonatomic, weak) JFWTimelineView *owner;
 /// 0 floating (a strip pinned above the scrolling area), 1 scrolling (the document view), 2 sinking (below).
 @property (nonatomic, assign) NSInteger band;
-/// Overlay layers, above the item layers: the playhead line, and the end marker's line and dimmed area.
-@property (nonatomic, readonly) CALayer *playheadLine, *endLine, *endShade;
-/// The rubber band of a drag selection (each band's content shows the part of the rectangle inside it).
-@property (nonatomic, readonly) CALayer *marqueeLayer;
+/// Overlay layers, above the item layers: the end marker's line and dimmed area.
+@property (nonatomic, readonly) CALayer *endLine, *endShade;
 /// The lane of the track being dragged to a new place (see -[JFWTimelineView reorderDragged:]): a translucent row
 /// that follows the pointer above the other items, below the lifted track's own items.
 @property (nonatomic, readonly) CALayer *liftLayer;
@@ -105,11 +103,7 @@ typedef NS_ENUM(NSInteger, JFWDragMode) {
     if (self) {
         _band = 1;
         self.wantsLayer = YES;
-        // The playhead line is a layer, so it scrolls with the content and moving it costs no view work.
-        _playheadLine = [CALayer layer];
-        _playheadLine.backgroundColor = [NSColor colorWithWhite:1 alpha:0.9].CGColor;
-        _playheadLine.zPosition = 1;   // above the item views' layers
-        // The end marker: a line and a dimmed area beyond it, between the items and the playhead.
+        // The end marker: a line and a dimmed area beyond it, above the items (the playhead is above all of it).
         _endShade = [CALayer layer];
         _endShade.backgroundColor = [NSColor colorWithWhite:0 alpha:0.35].CGColor;
         _endShade.zPosition = 0.5;
@@ -125,14 +119,6 @@ typedef NS_ENUM(NSInteger, JFWDragMode) {
         _liftLayer.zPosition = 0.1;   // above the other items (0), below the lifted ones (0.2) and the overlays
         _liftLayer.hidden = YES;
         [self.layer addSublayer:_liftLayer];
-        _marqueeLayer = [CALayer layer];
-        _marqueeLayer.backgroundColor = [NSColor.controlAccentColor colorWithAlphaComponent:0.15].CGColor;
-        _marqueeLayer.borderColor = [NSColor.controlAccentColor colorWithAlphaComponent:0.9].CGColor;
-        _marqueeLayer.borderWidth = 1;
-        _marqueeLayer.zPosition = 2;   // above the playhead
-        _marqueeLayer.hidden = YES;
-        [self.layer addSublayer:_marqueeLayer];
-        [self.layer addSublayer:_playheadLine];
         [self.layer addSublayer:_endShade];
         [self.layer addSublayer:_endLine];
     }
@@ -225,6 +211,8 @@ typedef NS_ENUM(NSInteger, JFWDragMode) {
     JFWTimelineContentView *_content;
     JFWTimelineContentView *_dragContent;   // the band content the current drag started in
     JFWTimelineHeaderView *_header;
+    CALayer *_playheadLayer;   // the playhead line over the whole track area
+    CALayer *_marqueeLayer;    // the rubber band, above the playhead
     JFWTimelineHeaderColumnView *_headerColumn;   // track headers: column, synchronised scroll view, document
     NSScrollView *_headerScroll;
     JFWTimelineHeaderDocView *_headerDoc;
@@ -337,6 +325,23 @@ static const CGFloat kScrubSnapPixels = 8;   // how close (in points) the scrub 
     // Clip to our own frame. Without it AppKit's backing content layer of this view was observed
     // painting over a sibling above it (the demo's transport bar). clipsToBounds does this on 14+.
     self.layer.masksToBounds = YES;
+
+    // The playhead line: one layer above everything, spanning the track area (the floating, scrolling and sinking
+    // bands alike), positioned from the scroll offset in -updatePlayheadPosition. Its handle is in the ruler.
+    _playheadLayer = [CALayer layer];
+    _playheadLayer.backgroundColor = [NSColor colorWithWhite:1 alpha:0.9].CGColor;
+    _playheadLayer.zPosition = 100;   // above every subview's layer
+    _playheadLayer.hidden = YES;
+    [self.layer addSublayer:_playheadLayer];
+
+    // The rubber band of a drag selection: one layer over the track area, above the playhead.
+    _marqueeLayer = [CALayer layer];
+    _marqueeLayer.backgroundColor = [NSColor.controlAccentColor colorWithAlphaComponent:0.15].CGColor;
+    _marqueeLayer.borderColor = [NSColor.controlAccentColor colorWithAlphaComponent:0.9].CGColor;
+    _marqueeLayer.borderWidth = 1;
+    _marqueeLayer.zPosition = 101;   // above the playhead (100)
+    _marqueeLayer.hidden = YES;
+    [self.layer addSublayer:_marqueeLayer];
 
     _content = [[JFWTimelineContentView alloc] initWithFrame:NSMakeRect(0, 0, 100, 100)];
     _content.owner = self;
@@ -895,7 +900,7 @@ static const CGFloat kEndMarkerMargin = 48;   // how far the scrollable area rea
 }
 
 // The playhead and end marker layers of the scrolling band (every band's content has its own).
-- (CALayer *)playheadLine { return _content.playheadLine; }
+- (CALayer *)playheadLine { return _playheadLayer; }
 - (CALayer *)endLine { return _content.endLine; }
 - (CALayer *)endShade { return _content.endShade; }
 
@@ -1641,15 +1646,32 @@ static const CGFloat kHeaderEdgeGrabWidth = 4;   // right edge of the column: dr
     [self updatePlayheadPosition];
 }
 
-/// Cheap: moves the line (a layer in the document) and the handle (a layer in the ruler) with
-/// implicit animations disabled. No view frame changes, no invalidation, no layout.
+/// Whether layer y runs down the screen for this view's layer (AppKit's backing layers of flipped views, and the
+/// window's root layer, do not say by `geometryFlipped` alone: ask where layer points land).
+static BOOL JFWLayerYRunsDown(NSView *view) {
+    CALayer *root = view.window.contentView.layer;
+    if (!root || !view.layer) return YES;
+    CGPoint a = [view.layer convertPoint:CGPointZero toLayer:root];
+    CGPoint b = [view.layer convertPoint:CGPointMake(0, 10) toLayer:root];
+    return (b.y > a.y) == root.geometryFlipped;
+}
+
+/// Cheap: moves the line (one layer over the track area) and the handle (a layer in the ruler) with implicit
+/// animations disabled. No view frame changes, no invalidation, no layout. The line is hidden while the playhead is
+/// outside the visible part of the timeline.
 - (void)updatePlayheadPosition {
-    CGFloat x = floor(_currentTime * _pixelsPerSecond);   // the line's pixel column, content coordinates
+    const CGFloat x = floor(_currentTime * _pixelsPerSecond);   // the line's pixel column, content coordinates
+    const CGFloat relative = x - self.scrollOffsetX;            // in the clip view
+    const NSSize clip = _scrollView.contentSize;
+    const CGFloat scale = self.window.backingScaleFactor ?: 1;
+    const NSRect area = _scrollView.frame;                      // the track area in this view
     [CATransaction begin];
     [CATransaction setDisableActions:YES];
-    for (JFWTimelineContentView *c in [self bandContents]) c.playheadLine.frame = CGRectMake(x, 0, 1, c.frame.size.height);
+    _playheadLayer.hidden = !(relative >= 0 && relative < clip.width);
+    const CGFloat top = JFWLayerYRunsDown(self) ? area.origin.y : self.bounds.size.height - area.origin.y - clip.height;
+    _playheadLayer.frame = CGRectMake(area.origin.x + floor(relative * scale) / scale, top, 1, clip.height);
     [CATransaction commit];
-    [_header setPlayheadX:x - self.scrollOffsetX];
+    [_header setPlayheadX:relative];
 }
 
 #pragma mark Scrubbing
@@ -1985,11 +2007,15 @@ static const CGFloat kHeaderEdgeGrabWidth = 4;   // right edge of the column: dr
 }
 
 - (void)showMarqueeRect:(NSRect)rect {   // NSZeroRect hides it
+    // `rect` is in the coordinates of the content view the drag started in; the layer is in this view's, clipped to the
+    // track area (the bands are not distinguished: it is one rectangle over the floating, scrolling and sinking tracks).
+    const NSRect r = NSIsEmptyRect(rect) ? NSZeroRect : NSIntersectionRect([self convertRect:rect fromView:_dragContent], _scrollView.frame);
     [CATransaction begin];
     [CATransaction setDisableActions:YES];
-    for (JFWTimelineContentView *c in [self bandContents]) {
-        c.marqueeLayer.hidden = NSIsEmptyRect(rect);
-        if (!NSIsEmptyRect(rect)) c.marqueeLayer.frame = NSRectToCGRect([c convertRect:rect fromView:_dragContent]);
+    _marqueeLayer.hidden = NSIsEmptyRect(r);
+    if (!NSIsEmptyRect(r)) {
+        const CGFloat top = JFWLayerYRunsDown(self) ? r.origin.y : self.bounds.size.height - NSMaxY(r);
+        _marqueeLayer.frame = CGRectMake(r.origin.x, top, r.size.width, r.size.height);
     }
     [CATransaction commit];
 }

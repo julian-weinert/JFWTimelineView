@@ -109,13 +109,33 @@
     [self setUpPinned:NO];
     NSView *doc = [self document];
     CALayer *layer = nil;
-    for (CALayer *l in doc.layer.sublayers) if (!l.hidden || l.borderWidth == 1) { if (l.borderWidth == 1) layer = l; }
-    CHECK(layer != nil && layer.hidden, "a hidden band layer exists");
+    for (CALayer *l in _timeline.layer.sublayers) if (l.borderWidth == 1) layer = l;
+    CHECK(layer != nil && layer.hidden, "a hidden rubber band layer exists on the timeline view");
+    CHECK(layer.zPosition > [[_timeline valueForKey:@"playheadLine"] zPosition], "above the playhead");
     NSPoint a = [doc convertPoint:NSMakePoint(400, 20) toView:nil], b = [doc convertPoint:NSMakePoint(200, 70) toView:nil];
     [doc mouseDown:JFWMouseEvent(NSEventTypeLeftMouseDown, a, _window, 0)];
     [doc mouseDragged:JFWMouseEvent(NSEventTypeLeftMouseDragged, b, _window, 0)];
-    CHECK(!layer.hidden && NSEqualRects(NSRectFromCGRect(layer.frame), NSMakeRect(200, 20, 200, 50)), "band shown: %@", NSStringFromRect(NSRectFromCGRect(layer.frame)));
+    const NSRect expected = [_timeline convertRect:NSMakeRect(200, 20, 200, 50) fromView:doc];   // the dragged rectangle, in the timeline view
+    const NSRect got = NSRectFromCGRect(layer.frame);
+    CHECK(!layer.hidden && fabs(got.origin.x - expected.origin.x) < 0.5 && fabs(got.size.width - 200) < 0.5 && fabs(got.size.height - 50) < 0.5
+          && (fabs(got.origin.y - expected.origin.y) < 0.5 || fabs(got.origin.y - (_timeline.bounds.size.height - NSMaxY(expected))) < 0.5),
+          "the band covers the dragged rectangle: %@ vs %@", NSStringFromRect(got), NSStringFromRect(expected));
     [doc mouseUp:JFWMouseEvent(NSEventTypeLeftMouseUp, b, _window, 0)];
     CHECK(layer.hidden, "hidden again after the release");
 }
+/// The band is one rectangle across all bands and is clipped to the track area.
+- (void)testTheBandIsClippedToTheTrackArea {
+    [self setUpPinned:YES];
+    NSView *doc = [self document];
+    CALayer *layer = nil;
+    for (CALayer *l in _timeline.layer.sublayers) if (l.borderWidth == 1) layer = l;
+    const NSRect area = _timeline.scrollView.frame;
+    NSPoint a = [doc convertPoint:NSMakePoint(300, 100) toView:nil], b = [doc convertPoint:NSMakePoint(-500, -300) toView:nil];   // far left and up: over the header column and the ruler
+    [doc mouseDown:JFWMouseEvent(NSEventTypeLeftMouseDown, a, _window, 0)];
+    [doc mouseDragged:JFWMouseEvent(NSEventTypeLeftMouseDragged, b, _window, 0)];
+    const NSRect got = NSRectFromCGRect(layer.frame);
+    CHECK(!layer.hidden && got.origin.x >= area.origin.x - 0.5 && got.size.height <= area.size.height + 0.5, "inside the track area: %@ vs %@", NSStringFromRect(got), NSStringFromRect(area));
+    [doc mouseUp:JFWMouseEvent(NSEventTypeLeftMouseUp, b, _window, 0)];
+}
+
 @end
