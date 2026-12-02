@@ -240,6 +240,7 @@ typedef NS_ENUM(NSInteger, JFWDragMode) {
     JFWTime _dropTime;                       // ... and time
     CALayer *_dropRowLayer, *_dropLineLayer; // the drop indicator: the target track's row and a line at the time
     NSArray<NSIndexPath *> *_draggedOutPaths;
+    NSMutableArray<CALayer *> *_dragGhosts;   // while Option-dragging: the originals, dimmed, where they were
     JFWTimelineHeaderColumnView *_headerColumn;   // track headers: column, synchronised scroll view, document
     NSScrollView *_headerScroll;
     JFWTimelineHeaderDocView *_headerDoc;
@@ -737,7 +738,7 @@ static const CGFloat kEndMarkerMargin = 48;   // how far the scrollable area rea
         [self hideDropIndicator];
         return NSDragOperationNone;
     }
-    const BOOL snap = _snapsToGrid && !(NSEvent.modifierFlags & NSEventModifierFlagOption);
+    const BOOL snap = _snapsToGrid && !(NSEvent.modifierFlags & NSEventModifierFlagCommand);   // Option is the copy modifier of drags
     BOOL hit;
     JFWTime time = [self snappedEdge:MAX(0, p.x / _pixelsPerSecond) enabled:snap hit:&hit];
     const NSDragOperation operation = [ds timelineView:self validateDrop:info proposedTrack:&track proposedTime:&time];
@@ -2295,7 +2296,11 @@ static BOOL JFWLayerYRunsDown(NSView *view) {
         }
     }
 
-    BOOL snap = _snapsToGrid && !(event.modifierFlags & NSEventModifierFlagOption);
+    // Option duplicates a moved item when the data source can duplicate; then only Command disables snapping.
+    const BOOL canDuplicate = _dragMode == JFWDragModeMove && [self canDuplicateItems];
+    const NSEventModifierFlags flags = event.modifierFlags;
+    BOOL snap = _snapsToGrid && !(flags & NSEventModifierFlagCommand) && !((flags & NSEventModifierFlagOption) && !canDuplicate);
+    [self setDragGhostsVisible:canDuplicate && (flags & NSEventModifierFlagOption)];
     JFWTime dt = dx / _pixelsPerSecond;
 
     switch (_dragMode) {
@@ -2383,7 +2388,7 @@ static BOOL JFWLayerYRunsDown(NSView *view) {
     if (_marqueeArmed) { [self endMarquee]; return; }
     if (_dragMode == JFWDragModeNone) return;
     if (_dragActive) {
-        [self commitDrag];
+        [self commitDragDuplicating:_dragMode == JFWDragModeMove && [self canDuplicateItems] && (event.modifierFlags & NSEventModifierFlagOption)];
     } else if (_clickCollapsesSelection && _dragAnchor) {
         NSIndexPath *only = _dragAnchor.path;
         [self cancelDragState];
@@ -2395,6 +2400,71 @@ static BOOL JFWLayerYRunsDown(NSView *view) {
 /// Pushes the previewed edits to the data source, one item at a time. Because an edit
 /// can change item indices ("remove + insert" semantics), the remaining paths and the
 /// resulting selection are remapped after every edit.
+- (BOOL)canDuplicateItems {
+    return [_dataSource respondsToSelector:@selector(timelineView:duplicateItemAtIndexPath:toTrack:timeRange:)];
+}
+
+/// Option-drag release: asks the data source for a copy of every dragged item that changed track or time; the
+/// originals stay. The copies become the selection.
+- (void)commitDuplicatingDrag {
+    id<JFWTimelineViewDataSource> ds = _dataSource;
+    NSMutableArray<NSIndexPath *> *originals = [NSMutableArray array], *copies = [NSMutableArray array];
+    for (JFWDragItem *it in _dragOrder) [originals addObject:it.path];
+    for (JFWDragItem *it in _dragOrder) {
+        if (it.curTrack == it.origTrack && JFWTimeRangeEqual(it.curRange, it.origRange)) continue;   // dropped where it was
+        NSIndexPath *copy = [ds timelineView:self duplicateItemAtIndexPath:it.path toTrack:it.curTrack timeRange:it.curRange];
+        if (!copy) continue;
+        for (NSMutableArray<NSIndexPath *> *list in @[ originals, copies ]) {   // an insertion shifts later items of its track
+            for (NSUInteger j = 0; j < list.count; j++) {
+                NSIndexPath *q = list[j];
+                if (q.track == copy.track && q.item >= copy.item) list[j] = [NSIndexPath indexPathForItem:q.item + 1 inTrack:q.track];
+            }
+        }
+        [copies addObject:copy];
+    }
+    [self cancelDragState];
+    if (!copies.count) return;
+    _selection = [NSMutableSet setWithArray:copies];
+    [self reloadData];
+    id<JFWTimelineViewDelegate> del = _delegate;
+    if ([del respondsToSelector:@selector(timelineViewSelectionDidChange:)]) [del timelineViewSelectionDidChange:self];
+}
+
+/// Shows or hides the dimmed originals while Option-dragging, and the copy cursor.
+- (void)setDragGhostsVisible:(BOOL)visible {
+    if (visible == (_dragGhosts != nil)) return;
+    if (!visible) {
+        for (CALayer *g in _dragGhosts) [g removeFromSuperlayer];
+        _dragGhosts = nil;
+        [NSCursor.arrowCursor set];
+        return;
+    }
+    _dragGhosts = [NSMutableArray array];
+    for (JFWDragItem *it in _dragOrder) {
+        JFWTimelineItemView *v = _visibleViews[it.path];
+        if (!v) continue;
+        NSBitmapImageRep *rep = [v bitmapImageRepForCachingDisplayInRect:v.bounds];
+        [v cacheDisplayInRect:v.bounds toBitmapImageRep:rep];
+        JFWTimelineContentView *content = [self contentViewForBand:_tracks[it.origTrack]->band];
+        const NSRect f = [self contentFrameForRange:it.origRange track:it.origTrack];
+        CALayer *ghost = [CALayer layer];
+        ghost.contents = (__bridge id)rep.CGImage;
+        ghost.contentsScale = self.window.backingScaleFactor ?: 1;
+        ghost.opacity = 0.55;
+        ghost.zPosition = -0.05;   // below the items, above the lanes
+        const CGFloat top = JFWLayerYRunsDown(content) ? f.origin.y : content.bounds.size.height - NSMaxY(f);
+        ghost.frame = CGRectMake(f.origin.x, top, f.size.width, f.size.height);
+        [content.layer addSublayer:ghost];
+        [_dragGhosts addObject:ghost];
+    }
+    [NSCursor.dragCopyCursor set];
+}
+
+- (void)commitDragDuplicating:(BOOL)duplicating {
+    if (duplicating) { [self commitDuplicatingDrag]; return; }
+    [self commitDrag];
+}
+
 - (void)commitDrag {
     id<JFWTimelineViewDataSource> ds = _dataSource;
     BOOL canMove = [self canMoveAcrossTracks];
@@ -2447,6 +2517,7 @@ static BOOL JFWLayerYRunsDown(NSView *view) {
     [self endMarquee];
     [self endReorder];
     BOOL wasActive = _dragActive;
+    [self setDragGhostsVisible:NO];
     for (JFWDragItem *item in _dragOrder) {   // dragged items were raised; put them back in z-order
         JFWTimelineItemView *v = _visibleViews[item.path];
         if (v && wasActive) { JFWTimelineContentView *c = (JFWTimelineContentView *)v.superview; [v removeFromSuperview]; [self insertItemView:v inContent:c]; }
