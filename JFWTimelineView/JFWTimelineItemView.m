@@ -23,10 +23,17 @@
     self.needsDisplay = YES;
 }
 
+- (void)setLocked:(BOOL)locked {
+    if (_locked == locked) return;
+    _locked = locked;
+    self.needsDisplay = YES;
+}
+
 - (void)prepareForReuse {
     [super prepareForReuse];
     self.indexPath = nil;
     _selected = NO;
+    _locked = NO;
     self.needsDisplay = YES;
 }
 

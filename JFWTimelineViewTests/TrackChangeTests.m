@@ -20,6 +20,7 @@ typedef NS_ENUM(int, TrackChangeMode) { ModeDefault, ModeMarkersOnlyToTrack2, Mo
 - (NSInteger)numberOfTracksInTimelineView:(JFWTimelineView *)tv { return _tracks.count; }
 - (NSInteger)timelineView:(JFWTimelineView *)tv numberOfItemsInTrack:(NSInteger)k { return _tracks[k].count; }
 - (JFWTimeRange)timelineView:(JFWTimelineView *)tv timeRangeForItemAtIndexPath:(NSIndexPath *)p { return JFWRangeFromValue(_tracks[p.track][p.item]); }
+- (BOOL)timelineView:(JFWTimelineView *)tv canResizeItemAtIndexPath:(NSIndexPath *)p { return YES; }
 - (NSIndexPath *)timelineView:(JFWTimelineView *)tv setTimeRange:(JFWTimeRange)r forItemAtIndexPath:(NSIndexPath *)p {
     _tracks[p.track][p.item] = JFWRangeValue(r.start, r.duration);
     return p;

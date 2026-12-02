@@ -105,6 +105,8 @@ static const CGFloat kMarkerLaneHeight = 24;
     [edit addItemWithTitle:@"Select All" action:@selector(selectAll:) keyEquivalent:@"a"];
     NSMenuItem *del = [edit addItemWithTitle:@"Delete" action:@selector(delete:) keyEquivalent:@"\b"];
     del.keyEquivalentModifierMask = 0;
+    NSMenuItem *lock = [edit addItemWithTitle:@"Lock / Unlock" action:@selector(toggleLock:) keyEquivalent:@"l"];
+    lock.target = self;
     editItem.submenu = edit;
     [main addItem:editItem];
 
@@ -335,6 +337,43 @@ static const CGFloat kMarkerLaneHeight = 24;
 
 - (void)timelineView:(JFWTimelineView *)tv didChangeDuration:(JFWTime)duration {
     _model.songDuration = MAX(duration, MAX(_model.duration, 1));
+}
+
+// Resizing is separate from moving: the user may drag the edges of the regions (markers are never resizable). The
+// first scrolling track is the example of one whose regions may not be resized.
+- (BOOL)timelineView:(JFWTimelineView *)tv canResizeItemAtIndexPath:(NSIndexPath *)p {
+    return p.track != [self firstScrollingTrack];
+}
+
+// The Master track's region is part of the furniture: it cannot be selected (and so not touched).
+- (BOOL)timelineView:(JFWTimelineView *)tv canSelectItemAtIndexPath:(NSIndexPath *)p { return !_model.tracks[p.track].sinks; }
+
+// Locking: a convenience for "may not move, may not resize", with a lock icon and a darker look. Toggled with the
+// Edit menu (Command-L) for the selected regions; the timeline re-reads the item's state when it is reloaded.
+- (BOOL)timelineView:(JFWTimelineView *)tv isItemLockedAtIndexPath:(NSIndexPath *)p {
+    return _model.tracks[p.track].regions[p.item].locked;
+}
+
+- (void)toggleLock:(id)sender {
+    NSSet<NSIndexPath *> *selected = _timeline.selectedItemIndexPaths;
+    BOOL allLocked = selected.count > 0;
+    for (NSIndexPath *p in selected) allLocked = allLocked && _model.tracks[p.track].regions[p.item].locked;
+    for (NSIndexPath *p in selected) {
+        _model.tracks[p.track].regions[p.item].locked = !allLocked;
+        [_timeline reloadItemAtIndexPath:p];
+    }
+}
+
+// Moving is per region too: the second region of the first scrolling track stays where it is.
+- (BOOL)timelineView:(JFWTimelineView *)tv canMoveItemAtIndexPath:(NSIndexPath *)p {
+    return !(p.track == [self firstScrollingTrack] && p.item == 1);
+}
+
+/// The first track that neither floats nor sinks.
+- (NSInteger)firstScrollingTrack {
+    NSInteger t = 0;
+    while (t < (NSInteger)_model.tracks.count && (_model.tracks[t].isMarkerLane || _model.tracks[t].sinks)) t++;
+    return t;
 }
 
 - (NSIndexPath *)timelineView:(JFWTimelineView *)tv setTimeRange:(JFWTimeRange)range forItemAtIndexPath:(NSIndexPath *)p {

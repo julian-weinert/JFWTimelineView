@@ -15,6 +15,8 @@ NS_ASSUME_NONNULL_BEGIN
 @property (nonatomic, copy) NSString *name;
 @property (nonatomic) JFWTimeRange range;
 @property (nonatomic) NSUInteger seed;   // drives the fake waveform
+/// A locked region can be selected but not moved or resized.
+@property (nonatomic) BOOL locked;
 @end
 
 @interface DemoTrack : NSObject

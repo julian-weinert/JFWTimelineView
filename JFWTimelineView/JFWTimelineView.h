@@ -170,6 +170,67 @@ NS_ASSUME_NONNULL_BEGIN
                              timeRange:(JFWTimeRange)timeRange;
 
 /**
+ * @brief Whether the user may select an item.
+ *
+ * Asked for the items the user clicks, sweeps with the rubber band, or selects with Select All. An item that
+ * cannot be selected is not there for the mouse: pressing it acts like pressing empty space (it clears the
+ * selection, or starts a rubber band), so it can neither be moved nor resized by dragging. It is still drawn, and
+ * the client may still select it in code through `selectedItemIndexPaths`. Items that are already selected stay
+ * so until the selection changes. If not implemented, every item can be selected.
+ *
+ * @param timelineView The timeline view asking.
+ * @param indexPath The item.
+ * @return YES if the user may select the item.
+ */
+- (BOOL)timelineView:(JFWTimelineView *)timelineView canSelectItemAtIndexPath:(NSIndexPath *)indexPath;
+
+/**
+ * @brief Whether an item is locked: it can be selected, but not moved or resized.
+ *
+ * A convenience for the two permissions below: a locked item answers NO to `-timelineView:canMoveItemAtIndexPath:`
+ * and `-timelineView:canResizeItemAtIndexPath:` whatever those say, and its view's `locked` is set so that it can
+ * show it (`JFWTimelineRegionView` draws a lock icon and darkens itself). Selecting, and deleting through the
+ * delegate, are not affected. The state is read when the item's view is created and on
+ * `-reloadItemAtIndexPath:` and `-reloadData`; after changing it in the model, reload the item. Not implemented
+ * means no item is locked.
+ *
+ * @param timelineView The timeline view asking.
+ * @param indexPath The item.
+ * @return YES if the item is locked.
+ */
+- (BOOL)timelineView:(JFWTimelineView *)timelineView isItemLockedAtIndexPath:(NSIndexPath *)indexPath;
+
+/**
+ * @brief Whether the user may move an item: in time, and to another track.
+ *
+ * Asked for every item of a drag. If this returns NO the item cannot be dragged. Selected items that may not move
+ * stay where they are while the others of the selection move. Resizing is separate (see
+ * `-timelineView:canResizeItemAtIndexPath:`). Which tracks a movable item may go to is decided by
+ * `-timelineView:canMoveItemAtIndexPath:toTrack:`. If not implemented, every item may move, as long as the
+ * editing methods are implemented.
+ *
+ * @param timelineView The timeline view asking.
+ * @param indexPath The item.
+ * @return YES if the item may move.
+ */
+- (BOOL)timelineView:(JFWTimelineView *)timelineView canMoveItemAtIndexPath:(NSIndexPath *)indexPath;
+
+/**
+ * @brief Whether the user may resize an item by dragging its left or right edge.
+ *
+ * Only asked for items whose view is resizable (`-[JFWTimelineItemView resizable]`: regions are, markers are
+ * not). If this returns YES the item's edges show a resize cursor and can be dragged; the new range is reported
+ * through `-timelineView:setTimeRange:forItemAtIndexPath:` (or `-timelineView:moveItemAtIndexPath:toTrack:timeRange:`
+ * if that is the only one implemented). Resizing is off unless the data source implements this method; moving an
+ * item in time only needs the editing methods.
+ *
+ * @param timelineView The timeline view asking.
+ * @param indexPath The item.
+ * @return YES if the item may be resized.
+ */
+- (BOOL)timelineView:(JFWTimelineView *)timelineView canResizeItemAtIndexPath:(NSIndexPath *)indexPath;
+
+/**
  * @brief Whether an item may be dragged to a track. Moving it in time is unaffected.
  *
  * Asked while a drag is in progress, once for every track the pointer proposes, never for the item's own

@@ -10,6 +10,8 @@ NS_ASSUME_NONNULL_BEGIN
 /**
  * @brief A rounded, titled item with a coloured body. Regions are resizable.
  *
+ * A locked item (see `locked`) shows a small lock icon left of the title and is darkened a little.
+ *
  * Subclass it and override `-drawContentInRect:dirtyRect:` to draw custom content (waveforms, thumbnails, ...).
  * Instances are created and recycled through `-[JFWTimelineView makeViewWithIdentifier:]`.
  */
