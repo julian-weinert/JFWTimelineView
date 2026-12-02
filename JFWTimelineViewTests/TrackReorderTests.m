@@ -11,6 +11,7 @@
 @interface ReorderDataSource : NSObject <JFWTimelineViewDataSource, JFWTimelineViewDelegate>
 @property NSMutableArray<NSString *> *names;    // the model's track order; "F…" tracks float, "S…" tracks sink
 @property BOOL canMove;
+@property (copy) NSSet<NSString *> *immovable;   // tracks (by name) for which canMoveTrack: says NO
 @property (copy) NSDictionary<NSString *, NSNumber *> *heights;   // by track name; 50 by default
 @property BOOL accept;                          // moveTrack:toIndex: returns this (and moves only if YES)
 @property NSMutableArray<NSArray<NSNumber *> *> *calls;
@@ -31,7 +32,7 @@
 - (CGFloat)timelineView:(JFWTimelineView *)tv heightOfTrack:(NSInteger)t { return _heights[_names[t]] ? _heights[_names[t]].doubleValue : 50; }
 - (BOOL)timelineView:(JFWTimelineView *)tv trackFloats:(NSInteger)t { return [_names[t] hasPrefix:@"F"]; }
 - (BOOL)timelineView:(JFWTimelineView *)tv trackSinks:(NSInteger)t { return [_names[t] hasPrefix:@"S"]; }
-- (BOOL)timelineView:(JFWTimelineView *)tv canMoveTrack:(NSInteger)t { return _canMove; }
+- (BOOL)timelineView:(JFWTimelineView *)tv canMoveTrack:(NSInteger)t { return _canMove && ![_immovable containsObject:_names[t]]; }
 - (BOOL)timelineView:(JFWTimelineView *)tv moveTrack:(NSInteger)t toIndex:(NSInteger)index {
     [_calls addObject:@[ @(t), @(index) ]];
     if (!_accept) return NO;
@@ -317,5 +318,48 @@
     CHECK(header[@1].frame.origin.y == 0, "and returns when T2 goes back");
     [doc mouseUp:JFWMouseEvent(NSEventTypeLeftMouseUp, a, _window, 0)];
     CHECK(_ds.calls.count == 0, "dropped in place: nothing asked");
+}
+
+/// A track that may not move stays where it is and cannot be passed: tracks move within the run of movable
+/// tracks around them.
+- (void)testAnImmovableTrackIsNeitherMovedNorPassed {
+    [self setUpNames:@[ @"F", @"U", @"A", @"B" ]];       // F floats; U may not move
+    _ds.immovable = [NSSet setWithObject:@"U"];
+    NSView *doc = [self headerDocForBand:1];
+    NSPoint a = [doc convertPoint:NSMakePoint(40, 125) toView:nil], b = [doc convertPoint:NSMakePoint(40, -200) toView:nil];   // B far above everything
+    [doc mouseDown:JFWMouseEvent(NSEventTypeLeftMouseDown, a, _window, 0)];
+    [doc mouseDragged:JFWMouseEvent(NSEventTypeLeftMouseDragged, b, _window, 0)];
+    NSMutableDictionary<NSNumber *, JFWTimelineTrackHeaderView *> *header = [NSMutableDictionary dictionary];
+    for (JFWTimelineTrackHeaderView *h in doc.subviews) if ([h isKindOfClass:[JFWTimelineTrackHeaderView class]]) header[@(h.track)] = h;
+    CHECK(header[@1].frame.origin.y == 0, "U stays at the top: %.0f", header[@1].frame.origin.y);
+    CHECK(header[@3].frame.origin.y == 50, "the lifted B stops below U: %.0f", header[@3].frame.origin.y);
+    CHECK(header[@2].frame.origin.y == 100, "A makes room: %.0f", header[@2].frame.origin.y);
+    [doc mouseUp:JFWMouseEvent(NSEventTypeLeftMouseUp, b, _window, 0)];
+    CHECK([_ds.calls isEqual:@[ [self call:3 :2] ]], "B goes above A but not above U: index 2, got %@", _ds.calls);
+}
+
+- (void)testAnImmovableTrackCannotBeDragged {
+    [self setUpNames:@[ @"F", @"U", @"A", @"B" ]];
+    _ds.immovable = [NSSet setWithObject:@"U"];
+    [self dragBand:1 from:25 to:140];
+    CHECK(_ds.calls.count == 0, "U is not moved");
+}
+
+- (void)testATrackBetweenImmovableOnesCannotBeDragged {
+    [self setUpNames:@[ @"F", @"U", @"A", @"V" ]];
+    _ds.immovable = [NSSet setWithObjects:@"U", @"V", nil];
+    [self dragBand:1 from:75 to:-300];
+    [self dragBand:1 from:75 to:400];
+    CHECK(_ds.calls.count == 0, "A is boxed in: nothing to do");
+}
+
+- (void)testTracksAreReorderedOnBothSidesOfAnImmovableOne {
+    [self setUpNames:@[ @"A", @"B", @"U", @"C", @"D" ]];
+    _ds.immovable = [NSSet setWithObject:@"U"];
+    [self dragBand:1 from:225 to:-500];     // D to the top of its run: below U
+    CHECK([_ds.calls isEqual:@[ [self call:4 :3] ]], "D goes above C, not above U: index 3, got %@", _ds.calls);
+    [_ds.calls removeAllObjects];
+    [self dragBand:1 from:25 to:900];       // A down: below B, not below U
+    CHECK([_ds.calls isEqual:@[ [self call:0 :1] ]], "A goes below B, not below U: index 1, got %@", _ds.calls);
 }
 @end

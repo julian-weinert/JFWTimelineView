@@ -242,6 +242,7 @@ typedef NS_ENUM(NSInteger, JFWDragMode) {
     BOOL _reorderActive;
     CGFloat _reorderStartWindowY;
     NSInteger _reorderFrom, _reorderNewPos;       // positions in the band's track list: where the track is, where it would land
+    NSInteger _reorderLo, _reorderHi;             // the run of movable tracks around it: the positions it can move within
     CGFloat _reorderGrab, _reorderPointerY;       // pointer offset within the pressed header; pointer y, in the header document
     JFWTimelineHeaderDocView *_reorderDoc;        // where the press happened
     CGFloat _widthDragStartX, _widthDragStartWidth;
@@ -1423,11 +1424,20 @@ static const CGFloat kHeaderEdgeGrabWidth = 4;   // right edge of the column: dr
     if (track >= 0 && p.y >= 0 && p.y < _bandHeight[doc.band] && list.count > 1
         && [ds respondsToSelector:@selector(timelineView:moveTrack:toIndex:)]   // both methods are needed: off by default
         && [ds respondsToSelector:@selector(timelineView:canMoveTrack:)] && [ds timelineView:self canMoveTrack:track]) {
+        // A track that may not move stays where it is, and cannot be passed either (that would shift it by one):
+        // the track moves within the run of movable tracks around it.
+        const NSInteger from = (NSInteger)[list indexOfObject:@(track)];
+        NSInteger lo = from, hi = from;
+        while (lo > 0 && [ds timelineView:self canMoveTrack:list[lo - 1].integerValue]) lo--;
+        while (hi < (NSInteger)list.count - 1 && [ds timelineView:self canMoveTrack:list[hi + 1].integerValue]) hi++;
+        if (lo == hi) return;   // boxed in by tracks that cannot move
         _reorderTrack = track;
         _reorderBand = doc.band;
         _reorderDoc = doc;
         _reorderStartWindowY = event.locationInWindow.y;
-        _reorderFrom = _reorderNewPos = (NSInteger)[list indexOfObject:@(track)];
+        _reorderLo = lo;
+        _reorderHi = hi;
+        _reorderFrom = _reorderNewPos = from;
         _reorderGrab = p.y - _tracks[track]->y;
         _reorderPointerY = p.y;
     }
@@ -1439,7 +1449,11 @@ static const CGFloat kHeaderEdgeGrabWidth = 4;   // right edge of the column: dr
     JFWTrackCache *c = _tracks[t];
     if (!_reorderActive || c->band != _reorderBand) return c->y;
     JFWTrackCache *dragged = _tracks[_reorderTrack];
-    if (t == _reorderTrack) return MIN(MAX(_reorderPointerY - _reorderGrab, 0), MAX(_bandHeight[_reorderBand] - dragged->height, 0));
+    if (t == _reorderTrack) {   // follows the pointer, inside the run of movable tracks
+        NSArray<NSNumber *> *list = _bandTracks[_reorderBand];
+        JFWTrackCache *first = _tracks[list[_reorderLo].integerValue], *last = _tracks[list[_reorderHi].integerValue];
+        return MIN(MAX(_reorderPointerY - _reorderGrab, first->y), MAX(last->y + last->height - dragged->height, first->y));
+    }
     NSInteger bandStart = 0;
     for (NSInteger b = 0; b < _reorderBand; b++) bandStart += (NSInteger)_bandTracks[b].count;
     const NSInteger k = c->displayPosition - bandStart;   // position in the band's list
@@ -1494,13 +1508,13 @@ static const CGFloat kHeaderEdgeGrabWidth = 4;   // right edge of the column: dr
     NSArray<NSNumber *> *list = _bandTracks[_reorderBand];
     const CGFloat top = [self reorderPreviewYOfTrack:_reorderTrack], bottom = top + _tracks[_reorderTrack]->height;
     NSInteger newPos = _reorderFrom;
-    for (NSInteger k = _reorderFrom - 1; k >= 0; k--) {
+    for (NSInteger k = _reorderFrom - 1; k >= _reorderLo; k--) {
         JFWTrackCache *c = _tracks[list[k].integerValue];
         if (top >= c->y + c->height / 2) break;
         newPos = k;
     }
     if (newPos == _reorderFrom) {
-        for (NSInteger k = _reorderFrom + 1; k < (NSInteger)list.count; k++) {
+        for (NSInteger k = _reorderFrom + 1; k <= _reorderHi; k++) {
             JFWTrackCache *c = _tracks[list[k].integerValue];
             if (bottom <= c->y + c->height / 2) break;
             newPos = k;

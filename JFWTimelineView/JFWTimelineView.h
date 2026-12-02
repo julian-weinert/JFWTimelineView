@@ -104,6 +104,10 @@ NS_ASSUME_NONNULL_BEGIN
  * `-timelineView:trackFloats:`): a floating track is moved among the floating tracks, a sinking one among the
  * sinking tracks, any other among the scrolling ones.
  *
+ * A track for which this returns NO stays where it is and cannot be passed either, since passing it would shift it
+ * by one: a movable track is reordered only within the run of movable tracks around it. A track between two
+ * immovable ones cannot be dragged at all.
+ *
  * Reordering is off unless the data source implements both this method and `-timelineView:moveTrack:toIndex:`.
  *
  * @param timelineView The timeline view asking.
