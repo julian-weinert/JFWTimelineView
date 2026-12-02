@@ -337,6 +337,9 @@ static const CGFloat kMarkerLaneHeight = 24;
     _model.songDuration = MAX(duration, MAX(_model.duration, 1));
 }
 
+// Resizing is separate from moving: the user may drag the edges of the regions (markers are never resizable).
+- (BOOL)timelineView:(JFWTimelineView *)tv canResizeItemAtIndexPath:(NSIndexPath *)p { return YES; }
+
 - (NSIndexPath *)timelineView:(JFWTimelineView *)tv setTimeRange:(JFWTimeRange)range forItemAtIndexPath:(NSIndexPath *)p {
     return [self applyRange:range toRegionAt:p inTrack:p.track];
 }

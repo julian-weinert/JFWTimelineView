@@ -170,6 +170,21 @@ NS_ASSUME_NONNULL_BEGIN
                              timeRange:(JFWTimeRange)timeRange;
 
 /**
+ * @brief Whether the user may resize an item by dragging its left or right edge.
+ *
+ * Only asked for items whose view is resizable (`-[JFWTimelineItemView resizable]`: regions are, markers are
+ * not). If this returns YES the item's edges show a resize cursor and can be dragged; the new range is reported
+ * through `-timelineView:setTimeRange:forItemAtIndexPath:` (or `-timelineView:moveItemAtIndexPath:toTrack:timeRange:`
+ * if that is the only one implemented). Resizing is off unless the data source implements this method; moving an
+ * item in time only needs the editing methods.
+ *
+ * @param timelineView The timeline view asking.
+ * @param indexPath The item.
+ * @return YES if the item may be resized.
+ */
+- (BOOL)timelineView:(JFWTimelineView *)timelineView canResizeItemAtIndexPath:(NSIndexPath *)indexPath;
+
+/**
  * @brief Whether an item may be dragged to a track. Moving it in time is unaffected.
  *
  * Asked while a drag is in progress, once for every track the pointer proposes, never for the item's own

@@ -1807,11 +1807,20 @@ static const CGFloat kHeaderEdgeGrabWidth = 4;   // right edge of the column: dr
     return nil;
 }
 
-- (BOOL)canResize {
+- (BOOL)canSetTimeRange {
     return [_dataSource respondsToSelector:@selector(timelineView:setTimeRange:forItemAtIndexPath:)];
 }
 - (BOOL)canMoveInTime {
-    return [self canResize] || [self canMoveAcrossTracks];
+    return [self canSetTimeRange] || [self canMoveAcrossTracks];
+}
+/// Whether the user may resize this item: its view is resizable (regions are, markers are not), the new range
+/// can be applied, and the data source says yes. Off unless the data source implements
+/// -timelineView:canResizeItemAtIndexPath:.
+- (BOOL)canResizeItemView:(JFWTimelineItemView *)v {
+    id<JFWTimelineViewDataSource> ds = _dataSource;
+    return v.isResizable && v.indexPath && [self canMoveInTime]
+        && [ds respondsToSelector:@selector(timelineView:canResizeItemAtIndexPath:)]
+        && [ds timelineView:self canResizeItemAtIndexPath:v.indexPath];
 }
 - (BOOL)canMoveAcrossTracks {
     return [_dataSource respondsToSelector:@selector(timelineView:moveItemAtIndexPath:toTrack:timeRange:)];
@@ -1820,7 +1829,7 @@ static const CGFloat kHeaderEdgeGrabWidth = 4;   // right edge of the column: dr
 - (JFWDragMode)dragModeForPoint:(NSPoint)p inView:(JFWTimelineItemView *)v {
     NSRect f = v.frame;
     CGFloat edge = MIN(kEdgeGrabWidth, f.size.width / 3);
-    if (v.isResizable && [self canResize]) {
+    if ([self canResizeItemView:v]) {
         if (p.x - f.origin.x < edge) return JFWDragModeResizeLeft;
         if (NSMaxX(f) - p.x < edge) return JFWDragModeResizeRight;
     }
@@ -1829,13 +1838,12 @@ static const CGFloat kHeaderEdgeGrabWidth = 4;   // right edge of the column: dr
 
 /// Adds a resize cursor rect for the left and right edge zone of every visible resizable item.
 - (void)contentAddCursorRectsInBand:(NSInteger)band {
-    if (![self canResize]) return;
     JFWTimelineContentView *content = [self contentViewForBand:band];
     NSCursor *cursor = [NSCursor resizeLeftRightCursor];
     for (NSView *v in content.subviews) {
         if (v.hidden || ![v isKindOfClass:[JFWTimelineItemView class]]) continue;
         JFWTimelineItemView *item = (JFWTimelineItemView *)v;
-        if (!item.isResizable) continue;
+        if (![self canResizeItemView:item]) continue;
         NSRect hit = item.frame;
         CGFloat edge = MIN(kEdgeGrabWidth, hit.size.width / 3);
         [content addCursorRect:NSMakeRect(hit.origin.x, v.frame.origin.y, edge, v.frame.size.height) cursor:cursor];
@@ -2107,7 +2115,7 @@ static const CGFloat kHeaderEdgeGrabWidth = 4;   // right edge of the column: dr
 - (void)commitDrag {
     id<JFWTimelineViewDataSource> ds = _dataSource;
     BOOL canMove = [self canMoveAcrossTracks];
-    BOOL canSet = [self canResize];
+    BOOL canSet = [self canSetTimeRange];
 
     NSArray<JFWDragItem *> *items = _dragOrder;
     NSMutableArray<NSIndexPath *> *current = [NSMutableArray array];

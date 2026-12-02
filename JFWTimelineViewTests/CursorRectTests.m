@@ -20,6 +20,7 @@ static NSMutableArray<NSDictionary *> *sRegistered;   // {view, rect, cursor}
 
 @interface CursorDataSource : NSObject <JFWTimelineViewDataSource, JFWTimelineViewDelegate>
 @property JFWTime duration;   // the song end; 8 s puts the end marker inside the 640 pt ruler at 50 pt/s
+@property int resizeMode;     // 0: every item may be resized, 1: only the second region of a track, 2: canResizeItemAtIndexPath: is not implemented
 @end
 @implementation CursorDataSource
 - (NSInteger)numberOfTracksInTimelineView:(JFWTimelineView *)tv { return 3; }
@@ -28,6 +29,8 @@ static NSMutableArray<NSDictionary *> *sRegistered;   // {view, rect, cursor}
     if (p.track == 0) return JFWTimeRangeMake(3, 0);                                // a marker
     return JFWTimeRangeMake(p.item == 0 ? 1 : 6, 3);                                // regions 1...4 and 6...9
 }
+- (BOOL)timelineView:(JFWTimelineView *)tv canResizeItemAtIndexPath:(NSIndexPath *)p { return _resizeMode == 0 || p.item == 1; }
+- (BOOL)respondsToSelector:(SEL)s { return s == @selector(timelineView:canResizeItemAtIndexPath:) && _resizeMode == 2 ? NO : [super respondsToSelector:s]; }
 - (NSIndexPath *)timelineView:(JFWTimelineView *)tv setTimeRange:(JFWTimeRange)r forItemAtIndexPath:(NSIndexPath *)p { return p; }   // editing enabled
 - (JFWTimelineItemView *)timelineView:(JFWTimelineView *)tv viewForItemAtIndexPath:(NSIndexPath *)p { return [tv makeViewWithIdentifier:p.track == 0 ? @"m" : @"r"]; }
 - (JFWTimelineTrackHeaderView *)timelineView:(JFWTimelineView *)tv viewForHeaderOfTrack:(NSInteger)t { return [tv makeViewWithIdentifier:@"h"]; }
@@ -98,6 +101,25 @@ static NSMutableArray<NSDictionary *> *sRegistered;   // {view, rect, cursor}
 }
 
 - (NSRect)frameOfFirstRegion { return [_timeline frameOfItemAtIndexPath:[NSIndexPath indexPathForItem:0 inTrack:1]]; }
+
+- (void)testNoResizeCursorsUnlessTheDataSourceAllowsResizing {
+    _ds.resizeMode = 2;   // canResizeItemAtIndexPath: not implemented: editing is on, resizing is off
+    [_timeline reloadData];
+    NSView *content = _timeline.scrollView.documentView;
+    [content resetCursorRects];
+    CHECK([self registeredFor:content].count == 0, "no resize cursors without canResizeItemAtIndexPath:");
+}
+
+- (void)testResizeCursorsOnlyOnTheItemsTheDataSourceAllows {
+    _ds.resizeMode = 1;   // only each track's second region
+    [_timeline reloadData];
+    NSView *content = _timeline.scrollView.documentView;
+    [content resetCursorRects];
+    NSArray<NSDictionary *> *rects = [self registeredFor:content];
+    CHECK(rects.count == 4, "two edge zones for each of the two second regions, got %lu", (unsigned long)rects.count);
+    const NSRect firstRegion = [self frameOfFirstRegion];
+    for (NSDictionary *d in rects) CHECK([d[@"rect"] rectValue].origin.x > NSMaxX(firstRegion), "none on the first regions");
+}
 
 - (void)testNoEditingMeansNoItemCursors {
     // a fresh timeline whose data source lacks setTimeRange: (the data source above implements it)

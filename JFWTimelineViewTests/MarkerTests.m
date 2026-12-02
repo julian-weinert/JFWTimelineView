@@ -10,6 +10,7 @@
 
 @interface MarkerDataSource : NSObject <JFWTimelineViewDataSource, JFWTimelineViewDelegate>
 @property NSMutableArray<NSMutableArray<NSValue *> *> *tracks;
+@property int resizeMode;   // 0: resizing allowed, 1: canResizeItemAtIndexPath: says NO, 2: not implemented
 @end
 
 @implementation MarkerDataSource
@@ -17,6 +18,8 @@
 - (NSInteger)timelineView:(JFWTimelineView *)tv numberOfItemsInTrack:(NSInteger)k { return _tracks[k].count; }
 - (JFWTimeRange)timelineView:(JFWTimelineView *)tv timeRangeForItemAtIndexPath:(NSIndexPath *)p { return JFWRangeFromValue(_tracks[p.track][p.item]); }
 - (CGFloat)timelineView:(JFWTimelineView *)tv heightOfTrack:(NSInteger)k { return k == 0 ? 24 : 76; }
+- (BOOL)timelineView:(JFWTimelineView *)tv canResizeItemAtIndexPath:(NSIndexPath *)p { return _resizeMode == 0; }
+- (BOOL)respondsToSelector:(SEL)s { return s == @selector(timelineView:canResizeItemAtIndexPath:) && _resizeMode == 2 ? NO : [super respondsToSelector:s]; }
 - (NSIndexPath *)timelineView:(JFWTimelineView *)tv setTimeRange:(JFWTimeRange)r forItemAtIndexPath:(NSIndexPath *)p {
     _tracks[p.track][p.item] = JFWRangeValue(r.start, r.duration);
     return p;
@@ -110,6 +113,20 @@
     JFWDrag(_content, _window, NSMakePoint(NSMaxX(rf) - 2, NSMidY(rf)), NSMakePoint(NSMaxX(rf) - 2 + 100, NSMidY(rf)), 0);
     JFWTimeRange r = JFWRangeFromValue(_ds.tracks[1][0]);
     CHECK(fabs(r.start - 10) < 0.01 && fabs(r.duration - 5) < 0.02, "resized to 5 s, got %.3f + %.3f", r.start, r.duration);
+}
+
+/// Without the data source's yes the edge is just part of the region: dragging it moves the region.
+- (void)testWithoutPermissionTheRightEdgeMovesTheRegionInstead {
+    for (NSNumber *mode in @[ @1, @2 ]) {
+        _ds.resizeMode = mode.intValue;
+        _ds.tracks[1][0] = JFWRangeValue(10, 4);
+        [_timeline scrollTimeToVisible:10];
+        [_timeline reloadData];
+        NSRect rf = [_timeline frameOfItemAtIndexPath:_region];
+        JFWDrag(_content, _window, NSMakePoint(NSMaxX(rf) - 2, NSMidY(rf)), NSMakePoint(NSMaxX(rf) - 2 + 100, NSMidY(rf)), 0);
+        JFWTimeRange r = JFWRangeFromValue(_ds.tracks[1][0]);
+        CHECK(fabs(r.start - 11) < 0.02 && fabs(r.duration - 4) < 0.001, "mode %@: moved by 1 s, still 4 s long, got %.3f + %.3f", mode, r.start, r.duration);
+    }
 }
 
 @end

@@ -30,7 +30,8 @@ NS_ASSUME_NONNULL_BEGIN
 /**
  * @brief Whether the user may drag the edges of the item to change its duration.
  *
- * Items that are not resizable can only be moved. The default is NO.
+ * Items that are not resizable can only be moved. The default is NO. Even a resizable view is only resized if the
+ * data source allows it (`-timelineView:canResizeItemAtIndexPath:`).
  */
 @property (nonatomic, readonly, getter=isResizable) BOOL resizable;
 
