@@ -71,6 +71,7 @@ static const CGFloat kMarkerLaneHeight = 24;
 
     NSTimer *_timer;
     BOOL _playing;
+    NSButton *_followButton;   // shows -[JFWTimelineView following], writes followsPlayhead
     CFTimeInterval _lastTick;
     JFWTime _time;
 }
@@ -186,6 +187,12 @@ static const CGFloat kMarkerLaneHeight = 24;
     NSButton *follow = [NSButton checkboxWithTitle:@"Follow" target:self action:@selector(toggleFollow:)];
     follow.state = NSControlStateValueOn;
     follow.frame = NSMakeRect(x, 8, 70, 20); x += 76;
+    _followButton = follow;
+
+    NSButton *autoFollow = [NSButton checkboxWithTitle:@"Auto follow" target:self action:@selector(toggleAutoFollow:)];
+    autoFollow.state = NSControlStateValueOff;
+    autoFollow.toolTip = @"Always start following when playback starts";
+    autoFollow.frame = NSMakeRect(x, 8, 100, 20); x += 106;
 
     NSButton *snap = [NSButton checkboxWithTitle:@"Snap" target:self action:@selector(toggleSnap:)];
     snap.state = NSControlStateValueOn;
@@ -206,12 +213,13 @@ static const CGFloat kMarkerLaneHeight = 24;
     _zoomSlider.autoresizingMask = NSViewMinXMargin;
     _zoomSlider.frame = NSMakeRect(bb.size.width - 185, 8, 170, 20);
 
-    for (NSView *v in @[rewind, _playButton, _timeLabel, follow, snap, zoomLabel, _zoomSlider]) [bar addSubview:v];
+    for (NSView *v in @[rewind, _playButton, _timeLabel, follow, autoFollow, snap, zoomLabel, _zoomSlider]) [bar addSubview:v];
     [bottom addSubview:bar];
 
     _timeline = [[JFWTimelineView alloc] initWithFrame:NSMakeRect(0, 0, bb.size.width, timelineHeight)];
     _timeline.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
     _timeline.followsPlayhead = YES;
+    [_timeline addObserver:self forKeyPath:@"following" options:NSKeyValueObservingOptionNew context:NULL];   // scrolling during playback unchecks "Follow"
     _timeline.defaultTrackHeight = trackHeight;
     zoomSlider.timeline = _timeline;
     [_timeline registerClass:[DemoRegionView class] forIdentifier:kRegionIdentifier];
@@ -250,6 +258,7 @@ static const CGFloat kMarkerLaneHeight = 24;
 
 - (void)togglePlay:(id)sender {
     _playing = !_playing;
+    _timeline.playing = _playing;   // a new playback starts a new follow session
     _playButton.image = [NSImage imageWithSystemSymbolName:_playing ? @"pause.fill" : @"play.fill" accessibilityDescription:nil];
     if (_playing) {
         _lastTick = CACurrentMediaTime();
@@ -286,6 +295,17 @@ static const CGFloat kMarkerLaneHeight = 24;
 }
 
 - (void)toggleFollow:(NSButton *)sender { _timeline.followsPlayhead = sender.state == NSControlStateValueOn; }
+- (void)toggleAutoFollow:(NSButton *)sender { _timeline.autoFollowsPlayhead = sender.state == NSControlStateValueOn; }
+
+/// The "Follow" checkbox shows what the timeline does right now (scrolling away during playback unchecks it, and
+/// it is checked again when playback stops if it was enabled before).
+- (void)observeValueForKeyPath:(NSString *)keyPath ofObject:(id)object change:(NSDictionary *)change context:(void *)context {
+    if (object == _timeline && [keyPath isEqualToString:@"following"]) {
+        _followButton.state = _timeline.following ? NSControlStateValueOn : NSControlStateValueOff;
+    } else {
+        [super observeValueForKeyPath:keyPath ofObject:object change:change context:context];
+    }
+}
 - (void)toggleSnap:(NSButton *)sender   { _timeline.snapsToGrid = sender.state == NSControlStateValueOn; }
 - (void)zoomChanged:(NSSlider *)sender { _timeline.pixelsPerSecond = exp(sender.doubleValue); }
 

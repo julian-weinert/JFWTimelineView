@@ -396,8 +396,48 @@ didRequestDeleteItemsAtIndexPaths:(NSArray<NSIndexPath *> *)indexPaths;
  */
 @property (nonatomic, assign) JFWTime currentTime;
 
-/** @brief If YES the view scrolls to keep the playhead visible as it moves. */
+/**
+ * @brief The user's setting: whether the view scrolls to keep the playhead visible as it moves.
+ *
+ * It page-scrolls when the playhead leaves the viewport, whenever `currentTime` changes (during playback and when
+ * seeking). It is the setting a "Follow" control shows and changes; it is never changed by scrolling.
+ *
+ * During playback (see `playing`) scrolling horizontally stops following without changing this setting, so it
+ * applies again once playback stops. Setting it while playing is an explicit choice for that playback: YES
+ * resumes following after a scroll, NO stops it even with `autoFollowsPlayhead`. Use `following` for what the
+ * view does right now.
+ */
 @property (nonatomic, assign) BOOL followsPlayhead;
+
+/**
+ * @brief If YES the view always starts following the playhead when playback starts, whatever `followsPlayhead`
+ * says.
+ *
+ * Scrolling horizontally during playback stops following as usual. If NO, playback follows `followsPlayhead`.
+ * Outside playback only `followsPlayhead` counts. The default is NO.
+ */
+@property (nonatomic, assign) BOOL autoFollowsPlayhead;
+
+/**
+ * @brief Whether the client is playing. Set it when playback starts and stops.
+ *
+ * The timeline does not play anything itself; `currentTime` is moved by the client. Starting playback begins a
+ * new follow session: following is on if `followsPlayhead` or `autoFollowsPlayhead` is. The user scrolling the
+ * view horizontally during playback (the scroll wheel, a trackpad, the scroller, or dragging an item to the
+ * edge) stops following for the rest of that playback; programmatic scrolls (`-scrollTimeToVisible:`, zoom,
+ * following itself) and vertical scrolls do not. Stopping playback restores the setting in
+ * `followsPlayhead`, as it was.
+ */
+@property (nonatomic, assign, getter=isPlaying) BOOL playing;
+
+/**
+ * @brief Whether the view is following the playhead right now. Key-value observing compliant.
+ *
+ * While playing: `followsPlayhead` or `autoFollowsPlayhead`, unless the user scrolled away (or turned
+ * `followsPlayhead` off) during this playback. Otherwise: `followsPlayhead`. A "Follow" control should show this
+ * and write `followsPlayhead`.
+ */
+@property (nonatomic, readonly, getter=isFollowing) BOOL following;
 
 /**
  * @brief Whether edits and scrubbing snap.

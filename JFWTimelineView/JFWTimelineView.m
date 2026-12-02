@@ -232,6 +232,9 @@ typedef NS_ENUM(NSInteger, JFWDragMode) {
     NSMutableDictionary<NSNumber *, NSView *> *_visibleHeaders;
     BOOL _headersEnabled;                         // the delegate provides header views
     CGFloat _lastHeaderOffsetY;
+    CGFloat _lastScrollX;           // horizontal scroll offset at the last bounds change (to tell horizontal scrolls)
+    NSInteger _internalScroll;      // > 0 while the library itself is scrolling (a user scroll is any other horizontal change)
+    BOOL _followStopped;            // during playback: the user scrolled away or turned following off
     BOOL _widthDragging;
     // Reordering tracks by dragging a header: armed on mouse down, active after a few points of movement.
     NSInteger _reorderTrack;                      // the track whose header was pressed, or -1
@@ -530,7 +533,9 @@ static const CGFloat kEndMarkerMargin = 48;   // how far the scrollable area rea
     // feed that shift into the next proposal. The view settles when the drag ends (-endMarkerDragDidEnd).
     if (_endMarkerDragging) w = MAX(w, _scrollView.contentView.bounds.origin.x + viewport.width);
     if (cur.width != w || cur.height != h) {
+        _internalScroll++;   // a shorter extent can clamp the scroll offset: not the user's doing
         [_content setFrameSize:NSMakeSize(w, h)];
+        _internalScroll--;
     }
     // Floating strips: x in document coordinates, y relative to the scrolling area at rest.
     if (_floatContent) _floatContent.frame = NSMakeRect(0, -topH, w + kOverscrollMargin, topH);
@@ -538,6 +543,17 @@ static const CGFloat kEndMarkerMargin = 48;   // how far the scrollable area rea
 }
 
 - (void)clipViewBoundsDidChange:(NSNotification *)note {
+    const CGFloat scrollX = _scrollView.contentView.bounds.origin.x;
+    if (scrollX != _lastScrollX) {
+        _lastScrollX = scrollX;
+        // A horizontal scroll the library did not make itself (not following, not a zoom, not a relayout) is the
+        // user's: during playback it stops following until playback stops.
+        if (_playing && _internalScroll == 0 && !_inLayout && !_followStopped) {
+            [self willChangeValueForKey:@"following"];
+            _followStopped = YES;
+            [self didChangeValueForKey:@"following"];
+        }
+    }
     [_header setNeedsDisplay:YES];
     [self updatePlayheadPosition];
     [self updateEndMarker];
@@ -894,8 +910,10 @@ static const CGFloat kEndMarkerMargin = 48;   // how far the scrollable area rea
     CGFloat maxX = MAX(0, _content.frame.size.width - clip.bounds.size.width);
     x = MIN(MAX(x, 0), maxX);
     if (x == clip.bounds.origin.x) return;
+    _internalScroll++;
     [clip scrollToPoint:NSMakePoint(x, clip.bounds.origin.y)];
     [_scrollView reflectScrolledClipView:clip];
+    _internalScroll--;
 }
 
 #pragma mark Reuse
@@ -1113,10 +1131,12 @@ static const NSUInteger kMinimumPoolSize = 48;
     const CGFloat offset = clip.bounds.origin.x;
     const CGFloat target = MAX(0, MIN(offset, [self contentWidthForViewportWidth:_scrollView.contentSize.width] - _scrollView.contentSize.width));
     if (target < offset - 0.5 && self.window.isVisible && !NSWorkspace.sharedWorkspace.accessibilityDisplayShouldReduceMotion) {
+        _internalScroll++;   // the animated scroll is ours, until it ends
         [NSAnimationContext runAnimationGroup:^(NSAnimationContext *context) {
             context.duration = 0.2;
             [clip.animator setBoundsOrigin:NSMakePoint(target, clip.bounds.origin.y)];
         } completionHandler:^{
+            self->_internalScroll--;
             [self noteDurationChanged];
         }];
     } else {
@@ -1553,10 +1573,40 @@ static const CGFloat kHeaderEdgeGrabWidth = 4;   // right edge of the column: dr
 
 #pragma mark Playhead
 
++ (BOOL)automaticallyNotifiesObserversForKey:(NSString *)key {
+    return [key isEqualToString:@"following"] ? NO : [super automaticallyNotifiesObserversForKey:key];
+}
+
+- (BOOL)isFollowing {
+    if (_playing) return (_followsPlayhead || _autoFollowsPlayhead) && !_followStopped;
+    return _followsPlayhead;
+}
+
+- (void)setFollowsPlayhead:(BOOL)followsPlayhead {
+    [self willChangeValueForKey:@"following"];
+    _followsPlayhead = followsPlayhead;
+    if (_playing) _followStopped = !followsPlayhead;   // an explicit choice for this playback: YES resumes, NO stops
+    [self didChangeValueForKey:@"following"];
+}
+
+- (void)setAutoFollowsPlayhead:(BOOL)autoFollowsPlayhead {
+    [self willChangeValueForKey:@"following"];
+    _autoFollowsPlayhead = autoFollowsPlayhead;
+    [self didChangeValueForKey:@"following"];
+}
+
+- (void)setPlaying:(BOOL)playing {
+    if (playing == _playing) return;
+    [self willChangeValueForKey:@"following"];
+    _playing = playing;
+    _followStopped = NO;   // every playback starts afresh; stopping restores the user's setting
+    [self didChangeValueForKey:@"following"];
+}
+
 - (void)setCurrentTime:(JFWTime)currentTime {
     if (currentTime == _currentTime) return;
     _currentTime = currentTime;
-    if (_followsPlayhead) {
+    if (self.following) {
         // Page-scroll when the playhead leaves the viewport. Only done when the *time* changes, so
         // the user can still scroll away freely while the playhead is idle.
         NSClipView *clip = _scrollView.contentView;
