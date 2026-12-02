@@ -490,7 +490,8 @@ didRequestDeleteItemsAtIndexPaths:(NSArray<NSIndexPath *> *)indexPaths;
  * new follow session: following is on if `followsPlayhead` or `autoFollowsPlayhead` is. The user scrolling the
  * view horizontally during playback (the scroll wheel, a trackpad, the scroller, or dragging an item to the
  * edge) stops following for the rest of that playback; programmatic scrolls (`-scrollTimeToVisible:`, zoom,
- * following itself) and vertical scrolls do not. Stopping playback restores the setting in
+ * following itself), vertical scrolls and inertia (the momentum after the fingers lift, or the springing back of the
+ * rubber band) do not. Stopping playback restores the setting in
  * `followsPlayhead`, as it was.
  */
 @property (nonatomic, assign, getter=isPlaying) BOOL playing;

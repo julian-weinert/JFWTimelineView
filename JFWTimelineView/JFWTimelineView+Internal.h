@@ -20,6 +20,17 @@ static inline CGFloat JFWRulerLabelRowHeight(CGFloat headerHeight) { return roun
 /** @brief Calls from the ruler (and tests) into the timeline view. */
 @interface JFWTimelineView (Internal)
 
+/**
+ * @brief Runs the scrolling a scroll wheel event causes, so that direct events and inertia can be told apart.
+ *
+ * During playback a direct event (the wheel, or a trackpad with fingers down) that scrolls horizontally stops
+ * following; its inertia, once the fingers have lifted, does not.
+ *
+ * @param event The scroll wheel event.
+ * @param scroll Block that scrolls the view for the event.
+ */
+- (void)handleScrollWheelEvent:(NSEvent *)event passingOn:(void (^)(void))scroll;
+
 /** @brief The horizontal scroll offset of the track area. */
 @property (nonatomic, readonly) CGFloat scrollOffsetX;
 

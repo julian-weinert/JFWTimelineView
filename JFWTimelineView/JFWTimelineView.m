@@ -148,7 +148,7 @@ typedef NS_ENUM(NSInteger, JFWDragMode) {
 - (void)scrollWheel:(NSEvent *)event {
     NSPoint p = [self convertPoint:event.locationInWindow fromView:nil];
     if (![self.owner contentHandlesZoomForScroll:event atPoint:p]) {
-        [super scrollWheel:event];
+        [self.owner handleScrollWheelEvent:event passingOn:^{ [super scrollWheel:event]; }];
     }
 }
 
@@ -201,7 +201,7 @@ typedef NS_ENUM(NSInteger, JFWDragMode) {
 - (void)mouseDragged:(NSEvent *)e { [self.owner headerDocMouseDragged:e]; }
 - (void)mouseUp:(NSEvent *)e      { [self.owner headerDocMouseUp:e]; }
 /// Scrolling over the headers scrolls the tracks; the header scroll view only ever follows them.
-- (void)scrollWheel:(NSEvent *)e  { [self.owner.scrollView scrollWheel:e]; }
+- (void)scrollWheel:(NSEvent *)e  { [self.owner handleScrollWheelEvent:e passingOn:^{ [self.owner.scrollView scrollWheel:e]; }]; }
 @end
 
 #pragma mark - Timeline view
@@ -221,7 +221,8 @@ typedef NS_ENUM(NSInteger, JFWDragMode) {
     BOOL _headersEnabled;                         // the delegate provides header views
     CGFloat _lastHeaderOffsetY;
     CGFloat _lastScrollX;           // horizontal scroll offset at the last bounds change (to tell horizontal scrolls)
-    NSInteger _internalScroll;      // > 0 while the library itself is scrolling (a user scroll is any other horizontal change)
+    NSInteger _internalScroll;      // > 0 while the library itself is scrolling
+    NSInteger _directWheelScroll;   // > 0 while a scroll wheel / trackpad event that is not inertia is being handled
     BOOL _followStopped;            // during playback: the user scrolled away or turned following off
     BOOL _widthDragging;
     // Reordering tracks by dragging a header: armed on mouse down, active after a few points of movement.
@@ -551,13 +552,31 @@ static const CGFloat kEndMarkerMargin = 48;   // how far the scrollable area rea
     if (_sinkContent) _sinkContent.frame = NSMakeRect(0, middle, w + kOverscrollMargin, bottomH);
 }
 
+/// Runs the scrolling that a scroll wheel event causes, noting whether the event is direct (the wheel, or a trackpad
+/// with fingers down) or inertia (its momentum phase).
+- (void)handleScrollWheelEvent:(NSEvent *)event passingOn:(void (^)(void))scroll {
+    const BOOL direct = event.momentumPhase == NSEventPhaseNone;
+    if (direct) _directWheelScroll++;
+    scroll();
+    if (direct) _directWheelScroll--;
+}
+
+/// Whether a horizontal scroll that is happening now comes straight from the user: inside a direct wheel event, or a
+/// mouse press or drag (the scroller, autoscrolling a drag).
+- (BOOL)userIsScrollingDirectly {
+    if (_directWheelScroll > 0) return YES;
+    const NSEventType type = NSApp.currentEvent.type;
+    return type == NSEventTypeLeftMouseDown || type == NSEventTypeLeftMouseDragged;
+}
+
 - (void)clipViewBoundsDidChange:(NSNotification *)note {
     const CGFloat scrollX = _scrollView.contentView.bounds.origin.x;
     if (scrollX != _lastScrollX) {
         _lastScrollX = scrollX;
-        // A horizontal scroll the library did not make itself (not following, not a zoom, not a relayout) is the
-        // user's: during playback it stops following until playback stops.
-        if (_playing && _internalScroll == 0 && !_inLayout && !_followStopped) {
+        // A horizontal scroll the user makes directly (the wheel or the trackpad with fingers down, the scroller, a
+        // drag at the edge) stops following until playback stops. Not the library's own scrolls, not inertia (the
+        // momentum after the fingers lift) and not the springing back of the rubber band.
+        if (_playing && _internalScroll == 0 && !_inLayout && !_followStopped && [self userIsScrollingDirectly]) {
             [self willChangeValueForKey:@"following"];
             _followStopped = YES;
             [self didChangeValueForKey:@"following"];
