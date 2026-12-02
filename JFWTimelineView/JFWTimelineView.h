@@ -170,6 +170,91 @@ NS_ASSUME_NONNULL_BEGIN
                              timeRange:(JFWTimeRange)timeRange;
 
 /**
+ * @brief Validates a drop onto the timeline: files from the Finder, regions from another timeline or app.
+ *
+ * This and `-timelineView:acceptDrop:onTrack:atTime:` are the timeline's drag and drop, for crossing the view's
+ * boundary. Both must be implemented, and the client must call `-registerForDraggedTypes:` on the timeline view
+ * with the pasteboard types it takes, or the timeline accepts no drops. Moving, resizing and reordering inside the
+ * timeline do not use it.
+ *
+ * Asked on every dragging update (enter and move), modelled on `NSTableView`'s `validateDrop`. The timeline proposes
+ * the track under the pointer (on a floating or sinking strip, a track of that band; below the last row, the
+ * nearest one) and the time under it, snapped like item edits (to the grid, the playhead and the edges of items;
+ * Option disables it, as does `snapsToGrid` being off). The client may retarget both through the pointers. The
+ * returned operation drives the cursor; `NSDragOperationNone` shows the no-drop cursor and hides the drop
+ * indicator, which otherwise shows the (retargeted) track and time. The pasteboard is `info.draggingPasteboard`; the
+ * library defines no pasteboard type, the client reads whatever it registered for.
+ *
+ * Dragging near the edges scrolls the view.
+ *
+ * @param timelineView The timeline view asking.
+ * @param info The dragging info, including the pasteboard.
+ * @param track In: the proposed track. Out: the track to drop on.
+ * @param time In: the proposed time in seconds, at least 0. Out: the time to drop at.
+ * @return The drag operation the drop would perform, or `NSDragOperationNone` to refuse.
+ */
+- (NSDragOperation)timelineView:(JFWTimelineView *)timelineView
+                   validateDrop:(id<NSDraggingInfo>)info
+                  proposedTrack:(NSInteger *)track
+                   proposedTime:(JFWTime *)time;
+
+/**
+ * @brief Takes a drop onto the timeline.
+ *
+ * Called on release, only if the last validation returned an operation other than none, with the validated (and
+ * possibly retargeted) track and time. The client owns the logic: insert whatever the pasteboard describes into
+ * your model and return YES. The timeline then calls `-reloadData`; it does not touch the selection. Return NO if
+ * nothing was taken; the timeline changes nothing.
+ *
+ * @param timelineView The timeline view reporting.
+ * @param info The dragging info, including the pasteboard.
+ * @param track The track dropped on.
+ * @param time The time dropped at, in seconds.
+ * @return YES if the drop was taken.
+ */
+- (BOOL)timelineView:(JFWTimelineView *)timelineView
+          acceptDrop:(id<NSDraggingInfo>)info
+             onTrack:(NSInteger)track
+              atTime:(JFWTime)time;
+
+/**
+ * @brief The pasteboard writer for dragging an item out of the timeline.
+ *
+ * Dragging items out is off unless this is implemented. When the pointer leaves the timeline's bounds during a move
+ * drag, the timeline cancels its own preview (the items return to their places) and starts an AppKit dragging
+ * session with these writers, one dragging item per dragged item that has one, and the item views as drag images.
+ * The pointer entering a timeline again, this one or another, is handled by the drop methods. Return nil for an
+ * item that must not leave the timeline.
+ *
+ * @param timelineView The timeline view asking.
+ * @param indexPath The item being dragged.
+ * @return The writer, or nil if the item may not be dragged out.
+ */
+- (nullable id<NSPasteboardWriting>)timelineView:(JFWTimelineView *)timelineView pasteboardWriterForItemAtIndexPath:(NSIndexPath *)indexPath;
+
+/**
+ * @brief The drag operations allowed for a session that drags items out. Optional; the default is copy.
+ *
+ * @param timelineView The timeline view asking.
+ * @param context Whether the destination is in this application or outside it.
+ * @return The allowed operations.
+ */
+- (NSDragOperation)timelineView:(JFWTimelineView *)timelineView sourceOperationMaskForDraggingContext:(NSDraggingContext)context;
+
+/**
+ * @brief A dragging session that dragged items out has ended.
+ *
+ * Optional. The client owns the logic: if the operation was a move (`NSDragOperationMove`, or
+ * `NSDragOperationDelete`), remove the items from your model and reload.
+ *
+ * @param timelineView The timeline view reporting.
+ * @param indexPaths The items that were dragged.
+ * @param operation The operation the destination performed, `NSDragOperationNone` if the drag was refused or
+ *   cancelled.
+ */
+- (void)timelineView:(JFWTimelineView *)timelineView didDragItemsAtIndexPaths:(NSArray<NSIndexPath *> *)indexPaths operation:(NSDragOperation)operation;
+
+/**
  * @brief Whether the user may select an item.
  *
  * Asked for the items the user clicks, sweeps with the rubber band, or selects with Select All. An item that
